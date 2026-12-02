@@ -1,0 +1,5 @@
+# November turf
+
+ImageGen source for the vertex-painted lawns on Route 14. The runtime texture uses a 512-pixel reduction and repeats over approximately 1.8 metres.
+
+> An evenly lit top-down seamless tileable video game ground material texture. Fill the entire square with an ordinary central Wisconsin residential lawn in late November 1991, close cropped dormant faded olive and khaki grass, fine uneven flax and brown blades, softer green moss here and there, subtle dark bare soil, very sparse tiny decomposed leaf specks. Approximately 1.2 meters square of ground, captured perpendicular orthographic, subtle organic granular detail in muted grey olive tan. No major clumps, strong patterns, plants, long weeds, whole leaves, boundaries, dramatic contrast, vignetting, directional lighting or shadows. Even exposure edge to edge, all four edges tile cleanly. It is the actual color terrain map for a muted PS2-era first person small town game. Physical grass texture only, no lettering, objects, outlines, labels or borders.

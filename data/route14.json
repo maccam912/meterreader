@@ -1,0 +1,8 @@
+{
+  "stops": [
+    {"id":"meter_elm","address":"1203 ELM","side":"FRONT","code":"PORCH RIGHT","kind":"odo","serial":"48213-03","last":2594,"usage":18.0,"values":[2612.4,2631.2]},
+    {"id":"meter_dog","address":"1207 ELM","side":"FRONT","code":"DOG WATCH","kind":"dial","serial":"48213-07","last":4709,"usage":17.0,"values":[4726.4,4743.7]},
+    {"id":"meter_oak","address":"1115 OAK","side":"FRONT","code":"OAK ST SIDE","kind":"dial","serial":"31790-15","last":3074,"usage":15.0,"values":[3089.6,3104.3]},
+    {"id":"vacant","address":"1117 OAK","side":"BK","code":"VACANT · EST · COUNT FROM ALLEY","kind":"vacant","serial":"—","last":-1,"usage":0.0,"values":[0.0,0.0]}
+  ]
+}

@@ -1,0 +1,5 @@
+# Route 14 cover
+
+Generated with ImageGen.
+
+A single full-bleed landscape screenprinted illustration for a 1991 Wisconsin municipal utility field manual, 3:2 horizontal art. A weathered varnished timber utility pole with a round vintage glass dial electric service meter large in foreground near left edge, cropped wires cross the overcast sky toward the right above a row of humble northern Wisconsin clapboard homes, alley, bare November branches, a single rusty gold maple, two dark evergreens, one warm amber window. Masterful midcentury American regionalist woodcut / linocut illustration, bold distinctive carved marks and sharp irregular silhouettes, dry ink texture on ivory paper. Tight limited inks dark petrol green, charcoal, antique parchment, terracotta orange, foggy sage. Deliberate composition with the rhythm of the sloping rooflines and wires, quiet cold weather, quiet human warmth and a trace of mystery. Frame filled edge to edge, standalone artwork only, no text, no letters, no logo, no border, no typography.
