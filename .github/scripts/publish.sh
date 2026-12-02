@@ -2,6 +2,14 @@
 set -euo pipefail
 shopt -s nullglob
 
+# Publish jobs are serialized. Compare against prior public builds before
+# creating a draft, since GitHub's release list can lag behind a publication.
+highest=$(gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100' |
+    jq -r '[.[][] | select(.draft == false and .prerelease == false)
+        | select(.tag_name | test("^build-[0-9a-f]{40}$"))
+        | .name | capture("^Meter Reader v0[.]1[.](?<code>[0-9]+)$").code | tonumber]
+        | max // 0')
+
 assets=(
     MeterReader-Android.apk
     MeterReader-Linux-x64.tar.gz
@@ -29,17 +37,10 @@ for directory in releases/*; do
         sha256sum --strict --check SHA256SUMS.txt
         gh release upload "$tag" "${assets[@]}" SHA256SUMS.txt --clobber
     )
-    gh release edit "$tag" --title "$title" --notes "$notes" --draft=false --latest=false
+    promote=false
+    if (( code > highest )); then
+        promote=true
+        highest=$code
+    fi
+    gh release edit "$tag" --title "$title" --notes "$notes" --draft=false --latest="$promote"
 done
-
-# Pushes may finish out of order. The publish job is serialized, so Latest
-# always points at the greatest successfully published build number.
-latest=$(gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100' |
-    jq -r '[.[][] | select(.draft == false and .prerelease == false)
-        | select(.tag_name | test("^build-[0-9a-f]{40}$"))
-        | (.name | capture("^Meter Reader v0[.]1[.](?<code>[0-9]+)$")) as $version
-        | {tag: .tag_name, code: ($version.code | tonumber)}]
-        | max_by(.code) | .tag // empty')
-if [[ -n "$latest" ]]; then
-    gh release edit "$latest" --latest
-fi
