@@ -5,6 +5,7 @@ config_version=5
 
 config/name="Meter Reader"
 config/version="0.1.0"
+config/icon="res://icon.png"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.08, 0.08, 0.08, 1)
 run/main_scene="res://scenes/main.tscn"
