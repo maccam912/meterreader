@@ -4,6 +4,7 @@ Meter Reader is an Android-first 3D mystery prototype in Godot 4.7.2. Keep chang
 
 ## Asset production
 
+- **Downloaded assets.** You may download third-party assets only if their creators have released them under CC0. Credit the creator of each downloaded asset in the project credits.
 - **Sound.** Generate sound effects, ambience, and voice with ElevenLabs during development. Read `ELEVENLABS_API_KEY` from the local environment and bundle finished clips in `assets/audio/` for offline playback. For loops, specify the intended duration and audition the join in-game.
 - **Textures.** Use ImageGen for texture artwork. Keep the generation prompt with the source art. For tileable materials, request even lighting and check the repeat at the scale the player will see. Put runtime textures in `assets/textures/`.
 - **Models.** Author 3D models in Blender. Keep editable `.blend` files in `art/` and export game-ready `.glb` files to `assets/models/`. Godot skips the source art folder so CI can build from the committed exports.
