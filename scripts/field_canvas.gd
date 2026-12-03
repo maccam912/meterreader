@@ -1,22 +1,28 @@
 extends Control
 
-const PAPER := Color("#ece4cb")
-const CARD := Color("#f3edd9")
-const INK := Color("#172e2c")
-const PETROL := Color("#244b46")
-const RUST := Color("#9a4028")
-const SOFT := Color("#667164")
-const RULE := Color("#a4ab96")
-const WHITE := Color("#fff6dc")
-const LCD := Color("#c6cfab")
-const SHADOW := Color(0.04, 0.10, 0.09, 0.2)
-const HUD_BG := Color(0.055, 0.106, 0.103, 0.86)
+const PAPER := Color("#eee2c2")
+const CARD := Color("#f5efd9")
+const INK := Color("#252e3e")
+const PETROL := Color("#344760")
+const RUST := Color("#863d3b")
+const SOFT := Color("#585a58")
+const RULE := Color("#a69f8e")
+const WHITE := Color("#fff6df")
+const LCD := Color("#b4bf96")
+const SHADOW := Color(0.08, 0.07, 0.07, 0.42)
+const HUD_BG := Color(0.10, 0.13, 0.18, 0.92)
+const BINDER := Color("#28394e")
+const FOIL := Color("#e8d199")
+const CARBON := Color("#44436c")
+const STOCK_SCAN := preload("res://assets/textures/field_stock.jpg")
+const MATRIX := preload("res://assets/fonts/ashby_matrix.ttf")
 
-var sans := _font(["Barlow", "Avenir Next", "Roboto", "DejaVu Sans"], 600)
-var headline := _font(["Barlow Condensed", "Avenir Next Condensed", "Roboto Condensed", "DejaVu Sans"], 850, 88)
-var mono := _device_font(_font(["IBM Plex Mono", "Menlo", "Roboto Mono", "Droid Sans Mono", "monospace"], 500), "DroidSansMono.ttf")
-var serif := _device_font(_font(["Crimson Text", "Georgia", "Noto Serif", "serif"], 400), "NotoSerif-Regular.ttf")
-var pencil := _device_font(_font(["Bradley Hand", "Noteworthy", "Noto Serif", "serif"], 400), "NotoSerif-Italic.ttf")
+var sans := _font(["Franklin Gothic Medium", "Arial", "Roboto", "Liberation Sans"], 600)
+var headline := _device_font(_font(["Superclarendon", "Rockwell", "Georgia", "Noto Serif", "serif"], 700), "NotoSerif-Bold.ttf")
+var mono := _device_font(_font(["Courier Prime", "Courier New", "Courier", "Liberation Mono", "monospace"], 600), "DroidSansMono.ttf")
+var serif := _device_font(_font(["Baskerville", "Georgia", "Noto Serif", "serif"], 400), "NotoSerif-Regular.ttf")
+var pencil := _device_font(_font(["Noteworthy", "Georgia", "Noto Serif", "serif"], 500), "NotoSerif-Italic.ttf")
+
 var mode := ""
 var state: Dictionary = {}
 var prompt := ""
@@ -91,13 +97,52 @@ func _photo(rect: Rect2) -> void:
 		source.size.y = new_h
 	draw_texture_rect_region(cover, rect, source)
 
-func _folio(left: String, right: String) -> void:
-	_line(42,491,918,491,INK)
-	_ink(42,514,left,12,mono,PETROL)
-	_ink(548,514,right,12,mono,PETROL,370,HORIZONTAL_ALIGNMENT_RIGHT)
+func _paper(rect: Rect2, tint: Color) -> void:
+	var scan := STOCK_SCAN.get_size()
+	var source := Rect2(0,0,scan.x,scan.y*0.48)
+	draw_texture_rect_region(STOCK_SCAN, rect, source, tint)
+
+func _cloth(rect: Rect2, tint: Color) -> void:
+	# Keep the weave square at a fine scale down the height of the cover.
+	var scan := STOCK_SCAN.get_size()
+	var strip := Rect2(0,scan.y*0.52,scan.x,scan.y*0.47)
+	var scale_factor := rect.size.x / strip.size.x
+	var y := rect.position.y
+	while y < rect.end.y:
+		var height := minf(strip.size.y * scale_factor, rect.end.y - y)
+		var source := Rect2(strip.position,Vector2(strip.size.x,height / scale_factor))
+		draw_texture_rect_region(STOCK_SCAN,Rect2(rect.position.x,y,rect.size.x,height),source,tint)
+		y += height
+
+func _ticket(x: float, y: float, w: float, h: float, stock: Color) -> void:
+	var points := PackedVector2Array([
+		Vector2(x+13,y), Vector2(x+w-13,y), Vector2(x+w,y+13), Vector2(x+w,y+h),
+		Vector2(x,y+h), Vector2(x,y+13)])
+	var shadow := points.duplicate()
+	for i in shadow.size():
+		shadow[i] += Vector2(4,6)
+	draw_colored_polygon(shadow, SHADOW)
+	var uvs := PackedVector2Array()
+	for point in points:
+		uvs.append(Vector2((point.x-x)/w, (point.y-y)/h*0.48))
+	draw_polygon(points,PackedColorArray([stock]),uvs,STOCK_SCAN)
+
+func _clip(cx: float, y: float) -> void:
+	# Stamped spring clip with a dark open mouth and the thumb slot punched through.
+	_block(cx-43,y+4,87,19,SHADOW)
+	_block(cx-43,y,86,19,Color("#515552"))
+	_block(cx-40,y+1,80,3,Color("#ccccc2"))
+	_block(cx-38,y+5,76,8,Color("#a2a197"))
+	_block(cx-13,y+5,26,5,Color("#474847"))
+	_line(cx-42,y+17,cx+41,y+17,Color("#d6d4c6"),1.5)
+
+func _fit_ink(x: float, y: float, width_limit: float, label: String, pixels: int, font: Font, color: Color) -> void:
+	while pixels > 12 and font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x > width_limit:
+		pixels -= 1
+	_ink(x,y,label,pixels,font,color)
 
 func _date() -> String:
-	return "Monday, November 18" if int(state.get("day",1)) == 1 else "Tuesday, November 19"
+	return state.assignment.date
 
 func _stop() -> Dictionary:
 	var stops: Array = state.get("stops",[])
@@ -111,6 +156,7 @@ func _draw() -> void:
 		"route": _route()
 		"book": _book()
 		"map": _map()
+		"notes": _notes()
 		"watch": _watch()
 		"pause": _pause()
 		"settings": _settings()
@@ -118,63 +164,85 @@ func _draw() -> void:
 		"end": _end()
 
 func _title() -> void:
-	_block(0,0,960,540,PAPER)
-	_company(42,22)
-	_ink(593,42,"FIELD OPERATIONS    /    ASHBY DISTRICT",13,mono,INK,325,HORIZONTAL_ALIGNMENT_RIGHT)
-	_line(42,58,918,58,INK,2.0)
-	_photo(Rect2(365,78,553,388))
-	_box(365,78,553,388,PETROL)
-	_block(42,83,31,7,RUST)
-	_ink(42,124,"ROUTE 14",19,mono,RUST)
-	_ink(37,207,"Meter",88,headline)
-	_ink(37,282,"Reader",88,headline)
-	_ink(43,325,"Two mornings in Ashby.",19,serif,PETROL)
-	_folio("ASHBY, WISCONSIN","NOVEMBER 1991")
+	draw_set_transform(Vector2(47,30),deg_to_rad(-1.6))
+	# The cloth case sits proud of the text block. The cover print is tipped in.
+	_block(5,8,482,477,SHADOW)
+	_block(1,8,479,472,Color("#192531"))
+	_block(8,8,474,468,Color("#cdc1a1"))
+	for y in [470,473,475]:
+		_line(11,y,478,y,Color("#827d72"))
+	_cloth(Rect2(0,0,479,470),Color("#394c64"))
+	_block(0,0,32,470,Color("#1e2e41"))
+	_block(30,0,6,470,Color("#192b3b"))
+	_line(37,2,37,467,Color("#495767"),2)
+	draw_dashed_line(Vector2(9,5),Vector2(9,462),Color("#657181"),1,4)
+	_mark(57,23,29,FOIL,BINDER)
+	_ink(96,42,"Central Wisconsin Gas & Light",17,serif,FOIL)
+	_line(57,62,449,62,FOIL)
+	_fit_ink(55,134,399,"Meter Reader",62,headline,WHITE)
+	_photo(Rect2(57,158,392,220))
+	_box(55,156,396,224,FOIL,1)
+	_ink(57,427,"Route 14",34,headline,FOIL)
+	_ink(267,413,"ASHBY, WISCONSIN",13,mono,WHITE,182,HORIZONTAL_ALIGNMENT_RIGHT)
+	_ink(267,436,"NOVEMBER 1991",13,mono,WHITE,182,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_set_transform(Vector2.ZERO)
 
-func _desk() -> void:
-	_block(0,0,960,540,Color("#294944"))
-	# Stitched edge of the dispatch desk blotter.
-	_box(15,14,930,512,Color("#708478"),1.0)
-	draw_dashed_line(Vector2(20,19),Vector2(940,19),Color("#516d60"),1.0,6.0)
-	draw_dashed_line(Vector2(20,521),Vector2(940,521),Color("#516d60"),1.0,6.0)
+	_ticket(559,99,330,348,Color("#e8d3a7"))
+	for y in [163,221,255,411]:
+		_line(575,y,873,y,Color("#a48676"))
+	_ink(580,126,"CENTRAL WISCONSIN",12,mono,INK)
+	_ink(580,153,"TIME CARD",23,headline,INK)
+	_box(807,114,59,39,RUST,2)
+	_ink(807,143,"14",27,mono,RUST,59,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(580,184,"DISTRICT",12,mono,SOFT)
+	_ink(580,210,"Ashby",24,serif,CARBON)
+	_ink(718,184,"PERIOD",12,mono,SOFT)
+	_ink(718,209,"NOV 1991",19,mono,CARBON)
+	_ink(580,244,"SHIFT IN PROGRESS" if state.get("has_save",false) else "MORNING DISPATCH",14,mono,RUST)
+	_ink(578,435,"READER’S COPY",12,mono,SOFT)
 
 func _depot() -> void:
-	_desk()
-	var second := int(state.get("day",1)) == 2
-	_block(60,62,466,434,SHADOW)
-	_block(54,55,466,434,PAPER)
-	_company(81,79)
-	_line(81,117,491,117,INK)
-	_ink(81,145,"MORNING DISPATCH   /   07:30",13,mono,RUST)
-	_ink(78,206,"Route 14",65,headline)
-	_ink(82,237,_date() + ", 1991",20,serif)
-	_line(81,254,490,254)
-	_ink(81,283,"METER BOOK   /   AIM TO FINISH BY NOON",12,mono,SOFT)
-	_ink(81,312,"Elm Street  /  Oak Street",23,sans)
-	_ink(81,350,"Four entries. File a reading or estimate",17,serif)
-	_ink(81,373,"each one, then dock at the wagon.",17,serif)
-	_ink(81,395,"Left thumb walks · Drag right to look" if touch else "WASD walk · Mouse look · Shift jog",13,mono,PETROL)
-	_line(81,406,490,406)
-	_ink(81,431,"DAY RATE",12,mono,SOFT)
-	_ink(81,458,"$56.40",23,mono)
-	_ink(256,431,"FORECAST",12,mono,SOFT)
-	_ink(256,458,"43°F  Drizzle" if second else "39°F  Overcast",19,mono)
-	_block(534,74,338,404,SHADOW)
-	_block(529,68,338,404,Color("#d9d4b3"))
-	_block(549,90,39,5,RUST)
-	_ink(549,127,"Shift notes",32,headline)
-	_line(549,143,843,143,Color("#9ea58b"))
-	if second:
-		_ink(549,170,"TRISH  /  BILLING",13,mono,RUST)
-		_para(549,200,285,"“Billing has no account for 1117. Just leave it estimated.”",19,serif,INK,27)
-		_ink(549,300,"YESTERDAY'S RETURNS",12,mono,RUST)
-		var misses := int(state.get("billing",0))
-		_para(549,329,285,("Billing flagged %d. Two dollars per correction." % misses) if misses > 0 else "No corrections from billing.",17,serif,INK,24)
-	else:
-		_ink(549,170,"DALE  /  ROUTE SUPERVISOR",13,mono,RUST)
-		_para(549,200,281,"“Fourteen was Arne’s. He asked to go to drive-by.”",19,serif,INK,27)
-		_ink(549,295,"FIRST STOP",12,mono,RUST)
-		_para(549,325,286,"1203 Elm. Start at the glass meter beside the front porch.",17,serif,INK,24)
+	var shift: Dictionary = state.assignment
+	var area: Dictionary = state.district
+	# Yellow and pink carbons protrude from underneath the dispatcher’s original.
+	_block(42,46,493,456,SHADOW)
+	_block(39,43,490,454,Color("#bd9285"))
+	_block(36,39,490,454,Color("#dcbe82"))
+	_paper(Rect2(32,34,490,454),CARD)
+	_clip(267,26)
+	_company(57,63)
+	_line(58,101,497,101,INK,2)
+	_ink(57,128,"DAILY ROUTE ASSIGNMENT",18,mono,INK)
+	_line(58,139,497,139)
+	_ink(58,162,"DISTRICT",12,mono,SOFT)
+	_fit_ink(57,208,421,area.name,44,headline,INK)
+	_line(58,219,497,219)
+	_ink(58,240,"SERVICE STREETS",12,mono,SOFT)
+	_ink(58,271,"%s and %s" % area.streets,24,serif,CARBON)
+	_line(58,282,497,282)
+	_ink(58,304,"DATE",12,mono,SOFT)
+	_ink(58,331,_date(),18,mono,CARBON)
+	_ink(58,364,"WEATHER",12,mono,SOFT)
+	_ink(58,390,shift.weather,19,mono,CARBON)
+	_line(58,403,497,403)
+	_ink(58,425,"ASSIGNED",12,mono,SOFT)
+	_ink(58,456,"%02d calls" % int(state.total),23,mono,INK)
+	_ink(287,425,"BOOK RATE",12,mono,SOFT)
+	_ink(287,456,"$56.40",23,mono,INK)
+
+	_ticket(545,70,338,410,Color("#e7d5a7"))
+	_ink(566,106,"Dispatcher’s slip",26,headline)
+	_line(565,119,862,119,INK)
+	_ink(567,144,shift.speaker,13,mono,RUST)
+	_para(566,170,292,shift.gossip,18,serif,CARBON,22)
+	_line(565,245,862,245)
+	_ink(566,267,"SHIFT %d OF %d" % [state.day,state.days],13,mono,RUST)
+	var dispatch := str(shift.dispatch)
+	if int(state.billing) > 0:
+		dispatch += " Billing returned %d ($%d)." % [state.billing,int(state.billing)*2]
+	_para(566,289,290,dispatch,16,serif,INK,19)
+	_ink(566,376,"Read or estimate all ten, then dock.",14,mono,INK)
+	_ink(566,396,"Left thumb walks · Drag right to look" if touch else "WASD walk · Mouse look · Shift jog",13,mono,CARBON)
 
 func _para(x: float, baseline: float, width_limit: float, words: String, pixels: int, font: Font, color: Color, leading: float) -> float:
 	var line_text := ""
@@ -192,64 +260,126 @@ func _para(x: float, baseline: float, width_limit: float, words: String, pixels:
 
 func _route() -> void:
 	var spot := _stop()
-	var total := 4
-	var read_count := int(state.get("reads",0)) + int(state.get("estimates",0))
-	var address := str(spot.get("address","Route 14"))
-	if state.get("complete",false):
-		address = "Dock at wagon" if state.get("frozen",false) else "Afternoon free"
+	var filed := int(state.get("reads", 0)) + int(state.get("estimates", 0))
+	var address := str(spot.get("address", "Route 14"))
+	if state.get("complete", false):
+		address = "Dock at wagon" if state.get("frozen", false) else "Afternoon free"
+	_route_chit(Vector2(688, 18) if touch else Vector2(24, 18), address, filed, int(state.total))
 	if touch:
-		for a in actions:
-			if a.id in ["interact", "jog"]: continue
-			var rect: Rect2 = a.rect
-			draw_rect(rect, HUD_BG)
-			_ink(rect.position.x,rect.position.y+31,str(a.id).capitalize(),14,sans,WHITE,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
-		_block(681,18,253,49,HUD_BG)
-		_ink(694,48,"%02d/%02d" % [read_count,total],15,mono,Color("#e7ae76"))
-		_ink(758,48,address,18,sans,WHITE,162)
-		var center := stick_origin if stick_active else Vector2(93,440)
-		draw_circle(center,46,Color(0.05,0.12,0.12,.5),true,-1,true)
-		draw_arc(center,46,0,TAU,54,Color(.91,.89,.76,.7),1.5,true)
-		draw_circle(center+(stick_offset if stick_active else Vector2.ZERO),18,Color(.86,.85,.73,.5),true,-1,true)
-		_block(161,440,75,60,RUST if jogging else HUD_BG)
-		_ink(161,476,"Jog on" if jogging else "Jog",17,sans,WHITE,75,HORIZONTAL_ALIGNMENT_CENTER)
-		if not prompt.is_empty():
-			_block(782,410,152,81,PETROL)
-			_box(782,410,152,81,Color("#dacfad"),1.5)
-			_ink(788,440,"INTERACT",11,mono,Color("#d7b08a"),140,HORIZONTAL_ALIGNMENT_CENTER)
-			var caption := prompt.get_slice(" · ",0)
-			if caption == "Give Biscuit a biscuit": caption = "Offer biscuit"
-			elif caption == "Lift gate latch": caption = "Unlatch gate"
-			elif caption == "Check filed reading": caption = "Check reading"
-			var point_size := 17
-			while point_size > 12 and sans.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x > 140:
-				point_size -= 1
-			_ink(788,467,caption,point_size,sans,WHITE,140,HORIZONTAL_ALIGNMENT_CENTER)
+		_touch_tools()
 	else:
-		_block(24,21,234,60,HUD_BG)
-		_block(24,21,4,60,Color("#cb8658"))
-		_ink(39,43,"ROUTE 14       %02d/%02d FILED" % [read_count,total],12,mono,Color("#d6bf95"))
-		_ink(39,68,address,20,sans,WHITE)
-		_block(23,484,349,36,HUD_BG)
-		_ink(35,507,"TAB  Book    M  Map    T  Watch    ESC  Pause",12,mono,WHITE)
-		if not prompt.is_empty():
-			var prompt_w := maxf(150.0,sans.get_string_size(prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x + 63)
-			var x := (960-prompt_w)*.5
-			_block(x,398,prompt_w,44,HUD_BG)
-			_block(x+9,406,28,28,PAPER)
-			_ink(x+9,427,"E",17,mono,INK,28,HORIZONTAL_ALIGNMENT_CENTER)
-			_ink(x+47,427,prompt,19,sans,WHITE)
-	draw_circle(Vector2(480,270),2,Color(.08,.12,.10,.6),true,-1,true)
-	draw_circle(Vector2(480,270),1.2,WHITE,true,-1,true)
-	var msg := str(state.get("message",""))
+		_keyboard_tools()
+	draw_circle(Vector2(480,270), 2.3, Color("#19212ac9"), true, -1, true)
+	draw_circle(Vector2(480,270), 1.2, WHITE, true, -1, true)
+	var msg := str(state.get("message", ""))
 	if not msg.is_empty():
-		var w := clampf(sans.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x + 44,174,630)
-		var rows := _count_lines(msg, w-33, 17, sans)
-		var h := mini(rows, 4) * 22 + 15
-		var x := (960-w)*.5
-		var y := 370-h if touch else 380-h
-		_block(x,y,w,h,HUD_BG)
-		_block(x,y,3,h,Color("#de9b64"))
-		_para(x+16,y+24,w-30,msg,17,sans,WHITE,22)
+		var w := clampf(sans.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 34, 170, 630)
+		var rows := _count_lines(msg, w - 30, 17, sans)
+		var h := rows * 22 + 12
+		var x := (960 - w) * 0.5
+		var y := (370 if touch else 380) - h
+		_block(x, y, w, h, Color("#182331ed"))
+		_para(x + 15, y + 21, w - 30, msg, 17, sans, WHITE, 22)
+
+
+func _route_chit(at: Vector2, address: String, filed: int, total: int) -> void:
+	var stock := Color("#ecdfbdeF")
+	var blue := Color("#23334a")
+	_block(at.x + 1, at.y + 2, 246, 54, Color("#111b2599"))
+	_block(at.x, at.y, 246, 54, stock)
+	_line(at.x + 15, at.y + 3, at.x + 15, at.y + 51, Color("#ae9e81"))
+	for y in [13, 38]:
+		draw_circle(at + Vector2(7, y), 2.2, Color("#685e4f"), true, -1, true)
+	_ink(at.x + 23, at.y + 17, "ROUTE 14", 12, mono, blue)
+	_ink(at.x + 100, at.y + 17, "%02d/%02d FILED" % [filed, total], 12, mono, blue, 135, HORIZONTAL_ALIGNMENT_RIGHT)
+	_line(at.x + 23, at.y + 22, at.x + 235, at.y + 22, Color("#b5a588"))
+	_ink(at.x + 23, at.y + 44, address, 20, mono, blue, 214)
+
+
+func _touch_tools() -> void:
+	var navy := Color("#243144ed")
+	var ivory := Color("#f4e9cf")
+	# The four labels share one rail. Each label and its symbol have the same hit area.
+	_block(21, 18, 269, 49, navy)
+	for action in actions:
+		if action.id in ["interact", "jog"]:
+			continue
+		var rect: Rect2 = action.rect
+		if action.id != "book":
+			_line(rect.position.x - 4, 24, rect.position.x - 4, 60, Color("#74808d"))
+		_tool_glyph(str(action.id), Vector2(rect.get_center().x, 34), ivory)
+		_ink(rect.position.x - 1, 59, str(action.id).capitalize(), 14, sans, ivory, rect.size.x + 2, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var center := stick_origin if stick_active else Vector2(93, 440)
+	draw_circle(center, 44, Color("#26334268"), true, -1, true)
+	draw_arc(center, 44, 0, TAU, 54, Color("#ecdfbcc4"), 1.2, true)
+	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+		draw_line(center + direction * 35, center + direction * 43, Color("#f4e9cfbb"), 1.4)
+	var thumb := center + (stick_offset if stick_active else Vector2.ZERO)
+	draw_circle(thumb, 15, Color("#263342aa"), true, -1, true)
+	draw_arc(thumb, 14, 0, TAU, 36, Color("#f4e9cfbb"), 1.3, true)
+
+	_block(161, 446, 75, 46, Color("#e2c073ed") if jogging else navy)
+	var jog_ink := Color("#263342") if jogging else ivory
+	_tool_glyph("boot", Vector2(199, 460), jog_ink)
+	_ink(161, 485, "Jog on" if jogging else "Jog", 15, sans, jog_ink, 75, HORIZONTAL_ALIGNMENT_CENTER)
+	if not prompt.is_empty():
+		var caption := prompt.get_slice(" · ", 0)
+		if caption == "Give Biscuit a biscuit": caption = "Offer biscuit"
+		elif caption == "Check filed reading": caption = "Check reading"
+		var rect := Rect2(782, 410, 152, 81)
+		draw_rect(rect, Color("#d9bd7bf7"))
+		draw_rect(rect, Color("#253247"), false, 2)
+		draw_dashed_line(Vector2(797, 414), Vector2(797, 487), Color("#76613d"), 1, 3)
+		var width := 120
+		var rows := _count_lines(caption, width, 18, sans)
+		_para(806, rect.get_center().y + 6 - (rows - 1) * 10, width, caption, 18, sans, Color("#202d40"), 20)
+
+
+func _tool_glyph(id: String, at: Vector2, ink: Color) -> void:
+	match id:
+		"book":
+			draw_rect(Rect2(at + Vector2(-10, -8), Vector2(20, 16)), ink, false, 1.5)
+			draw_line(at + Vector2(-5, -7), at + Vector2(-5, 7), ink, 1.5)
+			draw_line(at + Vector2(-2, -3), at + Vector2(7, -3), ink, 1.5)
+		"map":
+			var fold := PackedVector2Array([at + Vector2(-12,-6), at + Vector2(-4,-9), at + Vector2(4,-6), at + Vector2(12,-9), at + Vector2(12,6), at + Vector2(4,9), at + Vector2(-4,6), at + Vector2(-12,9), at + Vector2(-12,-6)])
+			draw_polyline(fold, ink, 1.4, true)
+			draw_line(fold[1], fold[6], ink, 1)
+			draw_line(fold[2], fold[5], ink, 1)
+		"watch":
+			draw_rect(Rect2(at + Vector2(-3, -10), Vector2(6, 4)), ink)
+			draw_rect(Rect2(at + Vector2(-3, 6), Vector2(6, 4)), ink)
+			draw_arc(at, 7, 0, TAU, 24, ink, 1.5, true)
+			draw_polyline(PackedVector2Array([at + Vector2(0,-5), at, at + Vector2(4,2)]), ink, 1.4, true)
+		"pause":
+			for x in [-6, 3]:
+				draw_rect(Rect2(at + Vector2(x, -7), Vector2(3, 14)), ink)
+		"boot":
+			var outline := PackedVector2Array([at + Vector2(-8,-6), at + Vector2(-1,-6), at + Vector2(0,-1), at + Vector2(8,1), at + Vector2(10,5), at + Vector2(-9,5)])
+			draw_colored_polygon(outline, ink)
+			draw_line(at + Vector2(-9,8), at + Vector2(10,8), ink, 1.4)
+
+
+func _keyboard_tools() -> void:
+	var x := 24.0
+	_block(x, 490, 307, 30, Color("#182331df"))
+	for item in [["Tab", "Book"], ["M", "Map"], ["T", "Watch"], ["Esc", "Pause"]]:
+		var key_w := 27 if str(item[0]).length() > 1 else 19
+		x += 7
+		_block(x, 496, key_w, 17, Color("#eee2c7"))
+		_ink(x, 509, item[0], 12, mono, Color("#253247"), key_w, HORIZONTAL_ALIGNMENT_CENTER)
+		x += key_w + 5
+		_ink(x, 510, item[1], 14, sans, WHITE)
+		x += sans.get_string_size(item[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	if not prompt.is_empty():
+		var prompt_w := maxf(150, sans.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 61)
+		x = (960 - prompt_w) * 0.5
+		_block(x, 398, prompt_w, 40, Color("#1e2b3ced"))
+		_block(x + 6, 404, 27, 27, Color("#e8cc88"))
+		_ink(x + 6, 424, "E", 16, mono, Color("#253247"), 27, HORIZONTAL_ALIGNMENT_CENTER)
+		_ink(x + 43, 424, prompt, 19, sans, WHITE)
+
 
 func _count_lines(words: String,w: float,pixels: int,font: Font) -> int:
 	var count := 1
@@ -263,193 +393,190 @@ func _count_lines(words: String,w: float,pixels: int,font: Font) -> int:
 	return count
 
 func _book() -> void:
+	const GLASS_INK := Color("#273325")
 	var stop := _stop()
-	_block(138,69,686,401,SHADOW)
-	_block(132,63,686,401,Color("#c5c2ab"))
-	_box(132,63,686,401,INK,3)
-	_block(146,76,658,376,Color("#dfdbc3"))
-	_mark(169,89,29,PETROL,PAPER)
-	_ink(210,110,"CWG&L    /    ROUTE TERMINAL",15,mono)
-	_ink(608,110,"MODEL 14-B",13,mono,SOFT,166,HORIZONTAL_ALIGNMENT_RIGHT)
-	_block(167,137,614,190,Color("#596759"))
-	_block(173,143,602,178,LCD)
-	var total := 4
+	_block(140,70,686,401,Color("#10151a"))
+	_block(132,63,686,401,Color("#20272d"))
+	_block(142,72,666,382,Color("#314052"))
+	_box(142,72,666,382,Color("#60717a"))
+	for y in range(123,404,13):
+		_block(134,y,6,4,Color("#3a4248"))
+		_block(810,y,6,4,Color("#3a4248"))
+	_ink(168,117,"FT-14",30,sans,Color("#efe8d2"))
+	_line(275,91,776,91,Color("#cda65f"),2)
+	_ink(276,115,"CENTRAL WISCONSIN GAS & LIGHT",15,mono,Color("#efe8d2"))
+	_block(167,137,614,190,Color("#76838b"))
+	_block(167,136,614,188,Color("#19232b"))
+	_block(173,142,602,177,Color("#b8c49b"))
+	_block(173,142,602,4,Color("#8c9776"))
+	var total := int(state.total)
 	var indx := int(state.get("stop_index",0))
 	var supplement := bool(stop.get("supplemental", false))
 	var header := "SUPPLEMENT 37   /   UNLISTED SERVICE" if supplement else "BOOK 14   ·   ENTRY %02d/%02d" % [indx+1,total]
-	_ink(191,173,header,16,mono,PETROL)
-	_ink(190,212,str(stop.get("address","")).to_upper(),33,mono)
-	_ink(606,212,str(stop.get("side","FRONT")),17,mono,PETROL,149,HORIZONTAL_ALIGNMENT_RIGHT)
-	_line(191,226,755,226,Color("#94a384"))
+	if stop.get("id","") == "below": header = "38 OF 36   /   NEXT ACCOUNT"
+	_ink(191,172,header,16,MATRIX,GLASS_INK)
+	_ink(190,211,str(stop.get("address","")).to_upper(),36,MATRIX,GLASS_INK)
+	_ink(606,211,str(stop.get("side","FRONT")),18,MATRIX,GLASS_INK,149,HORIZONTAL_ALIGNMENT_RIGHT)
+	_line(191,223,755,223,Color("#869277"))
 	var kind := str(stop.get("kind","dial"))
 	var status := str(stop.get("result",""))
 	var last := int(stop.get("last",-1))
-	var id_line := "LAST  %04d     NO. %s" % [last,str(stop.get("serial",""))] if last >= 0 else "NO ACTIVE ACCOUNT"
-	if supplement: id_line = "SERVICE POST    NO. %s" % str(stop.get("serial",""))
-	_ink(191,253,id_line,17,mono)
+	var digits := int(stop.get("digits",4))
+	var utility := "GAS" if stop.get("utility","electric") == "gas" else "ELEC"
+	var id_line := "%s   LAST %s   NO. %s" % [utility,str(last).pad_zeros(digits),stop.get("serial","")] if last >= 0 else "NO ACTIVE ACCOUNT"
+	if stop.get("id","") == "pole" and last < 0: id_line = "SERVICE POST    NO. %s" % str(stop.get("serial",""))
+	_ink(191,250,id_line,20,MATRIX,GLASS_INK)
 	var code := str(stop.get("code",""))
 	if code == "": code = "ODOMETER" if kind == "odo" else "CLOCK DIALS"
-	_ink(191,283,code,17,mono)
+	_ink(191,278,code,19,MATRIX,GLASS_INK)
 	var status_line := "OPEN ENTRY"
-	if status == "read": status_line = "READ FILED   %04d" % int(stop.get("entered",0))
-	elif not status.is_empty(): status_line = "ESTIMATE FILED"
-	_ink(191,307,status_line,12,mono,PETROL)
-	_line(165,417,781,417,Color("#939a87"))
+	if status == "read": status_line = "READ FILED   " + str(int(stop.get("entered",0))).pad_zeros(digits)
+	elif status == "estimate": status_line = "ESTIMATE FILED"
+	elif status == "unassigned": status_line = "NO SHEET ISSUED"
+	_ink(191,306,status_line,16,MATRIX,GLASS_INK)
+	_block(166,337,612,69,Color("#222d38"))
+	_line(165,417,781,417,Color("#657280"))
 	if kind == "vacant" and status.is_empty():
-		_ink(170,440,"No service at street. Estimate from the book.",14,mono,PETROL)
+		_ink(170,440,"No service at street. Estimate from the book.",14,mono,Color("#efe8d2"))
 	else:
-		_ink(170,440,"FIELD OPERATIONS  /  ASHBY",12,mono,SOFT)
-	_ink(500,440,"11 • 1991",12,mono,SOFT,270,HORIZONTAL_ALIGNMENT_RIGHT)
+		_block(170,436,113,5,Color("#d2c3a2"))
+		_block(170,436,29,5,Color("#b86f41"))
+	for i in 6:
+		_block(730+i*8,435,4,6,Color("#18222b"))
 
 func _map() -> void:
-	_block(67,45,835,457,SHADOW)
-	_block(61,39,835,457,PAPER)
-	_ink(88,77,"Arne’s route map",32,headline)
-	_ink(572,73,"BOOK 14   /   ASHBY, WIS.",15,mono,PETROL,294,HORIZONTAL_ALIGNMENT_RIGHT)
-	_line(88,90,868,90,INK)
-	# Pencil marks follow the actual block, with north at the top.
-	_block(91,117,628,271,Color("#e2ddc3"))
-	_road(91,139,628,18)
-	_road(91,347,628,20)
-	_road(647,117,22,271)
-	_ink(103,152,"OAK STREET",11,mono)
-	_ink(103,360,"ELM STREET",11,mono)
-	_ink(619,379,"11TH ST",11,mono)
-	draw_dashed_line(Vector2(103,246),Vector2(657,246),Color("#8d8468"),4.0,6.0)
-	_block(105,231,111,19,Color("#e2ddc3"))
-	_ink(106,245,"GRAVEL ALLEY",11,mono,SOFT)
-	draw_dashed_line(Vector2(196,158),Vector2(196,345),RUST,2,4)
-	draw_dashed_line(Vector2(383,251),Vector2(383,345),RUST,2,4)
-	for item in [[251,174,"1119"],[461,174,"1115"],[251,289,"1203"],[461,289,"1207"]]:
-		var x: float = item[0]
-		var y: float = item[1]
-		_block(x,y,96,40,Color("#b8bda3"))
-		_box(x,y,96,40,Color("#65735f"),1.4)
-		_ink(x,y+26,item[2],17,mono,INK,96,HORIZONTAL_ALIGNMENT_CENTER)
-	# Porches and lightly hatched roofs distinguish the facings at a glance.
-	for item in [[251,174,false],[461,174,false],[251,289,true],[461,289,true]]:
-		var x: float = item[0]
-		var y: float = item[1]
-		var porch_y := y + 40 if item[2] else y - 7
-		_box(x + 7,porch_y,34,7,Color("#7e8971"))
-		for hatch in range(3):
-			_line(x + 4 + hatch*4,y+6,x+9+hatch*4,y+2,Color("#839075"))
-	_ink(494,279,"Biscuit’s gate",16,pencil,RUST)
-	_line(543,281,548,289,RUST)
-	for x in [350,408]:
-		_line(x,177,x+4,218,Color("#8d987d"),1.25)
-	_ink(363,199,"?",22,serif,RUST)
-	_ink(348,230,"count",20,pencil,RUST)
-	_line(393,218,402,202,RUST,1)
-	_line(402,202,403,210,RUST,1)
-	for pt in [Vector2(333,332),Vector2(543,332),Vector2(544,170)]:
-		draw_circle(pt,4,RUST,true,-1,true)
-	_ink(164,382,"WAGON",11,mono,RUST)
-	_line(176,368,180,352,RUST,2)
-	_ink(740,143,"N",18,mono,PETROL,86,HORIZONTAL_ALIGNMENT_CENTER)
-	_line(784,159,784,200,PETROL,2)
-	draw_colored_polygon(PackedVector2Array([Vector2(784,151),Vector2(778,167),Vector2(790,167)]),PETROL)
-	draw_circle(Vector2(747,251),4,RUST,true,-1,true)
-	_ink(760,256,"Meter",15,serif)
-	draw_dashed_line(Vector2(738,283),Vector2(754,283),RUST,2,3)
-	_ink(760,288,"Footpath",15,serif)
-	_line(88,406,868,406,INK)
-	_ink(89,440,"“Elm to Oak? Cut through by the alley.”",20,serif,PETROL)
-	_ink(90,467,"ARNE’S FIELD COPY",12,mono,SOFT)
+	preload("res://scripts/paper_map.gd").draw_sheet(self)
 
-func _road(x: float, y: float, w: float, h: float) -> void:
-	_block(x,y,w,h,Color("#f3ecd5"))
-	_box(x,y,w,h,Color("#b2b49e"))
+
+func _notes() -> void:
+	_block(144,59,675,425,SHADOW)
+	_block(140,55,675,425,BINDER)
+	_block(151,60,657,408,Color("#c6b998"))
+	_paper(Rect2(147,57,657,405),CARD)
+	for y in range(150,372,32): _line(149,y,800,y,Color("#a5b6c0"))
+	_line(202,58,202,460,Color("#bd8984"),1)
+	for y in [96,236,405]:
+		draw_circle(Vector2(169,y),6,BINDER,true,-1,true)
+	_ink(213,105,"Reader’s field notes",31,headline)
+	var entries: Array = state.notes
+	if entries.is_empty():
+		_para(215,210,546,"Observations you make along the route go here.",22,pencil,CARBON,32)
+	else:
+		var page := clampi(int(state.note_index),0,entries.size()-1)
+		var entry: Dictionary = entries[page]
+		_ink(633,101,"%02d / %02d" % [page+1,entries.size()],15,mono,SOFT,135,HORIZONTAL_ALIGNMENT_RIGHT)
+		_ink(215,144,"NOV %d, 1991    SHIFT %d" % [17+int(entry.day),int(entry.day)],14,mono,RUST)
+		_fit_ink(215,178,555,str(entry.location),24,headline,INK)
+		_para(215,238,545,entry.text,21,pencil,CARBON,32)
 
 func _watch() -> void:
-	_block(405,42,150,440,Color("#574d3c"))
-	for y in range(55,480,18):
-		_line(411,y,549,y,Color("#70634f"))
-	_block(320,139,320,188,Color("#939784"))
-	_box(320,139,320,188,INK,4)
-	_block(332,151,296,164,INK)
-	_ink(346,182,"FIELD  /  QUARTZ",15,mono,PAPER)
-	_block(346,197,268,81,LCD)
-	_ink(346,251,str(state.get("time","8:00 AM")),37,mono,INK,268,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(348,299,_date().to_upper(),12,mono,PAPER)
+	const GLASS_INK := Color("#273325")
+	var segments := [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
+	var bars := [Vector2(4,2), Vector2(26,6), Vector2(26,30), Vector2(4,53),
+		Vector2(1,30), Vector2(1,6), Vector2(4,27)]
+	_block(411,35,138,430,Color("#272a2b"))
+	_block(418,35,124,430,Color("#484942"))
+	for y in range(43,461,12):
+		_block(418,y,124,2,Color("#373b37"))
+	_block(307,183,13,33,Color("#aaa69b"))
+	_block(639,183,13,33,Color("#aaa69b"))
+	var outline := PackedVector2Array([Vector2(340,130),Vector2(620,130),Vector2(645,154),
+		Vector2(645,304),Vector2(621,328),Vector2(339,328),Vector2(315,304),Vector2(315,154)])
+	draw_colored_polygon(outline,Color("#a7aaa4"))
+	outline.append(outline[0])
+	draw_polyline(outline,Color("#40474b"),4,true)
+	_block(331,147,298,165,Color("#2a353d"))
+	_line(344,181,616,181,Color("#c4a267"),2)
+	_ink(346,172,"QUARTZ",16,sans,Color("#e1d9c3"))
+	_block(345,192,270,81,Color("#18232b"))
+	_block(349,196,262,73,Color("#b7bf9f"))
+	var stamp := str(state.get("time","8:00 AM"))
+	var digits := stamp.get_slice(" ",0)
+	var x := 375 + (5 - digits.length()) * 33
+	for digit in digits:
+		if digit == ":":
+			_block(x+2,216,4,5,GLASS_INK)
+			_block(x+2,243,4,5,GLASS_INK)
+			x += 13
+			continue
+		for i in 7:
+			var at: Vector2 = Vector2(x,202) + bars[i]
+			var vertical: bool = i in [1,2,4,5]
+			var bar_size := Vector2(5,20) if vertical else Vector2(21,5)
+			var lit: bool = (int(segments[digit.to_int()]) & (1 << i)) != 0
+			draw_rect(Rect2(at,bar_size),GLASS_INK if lit else Color("#abb496"))
+		x += 39
+	_ink(564,251,stamp.get_slice(" ",1),15,sans,GLASS_INK)
+	_ink(342,299,_date().to_upper(),14,mono,Color("#e1d9c3"),276,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _pause() -> void:
-	_desk()
-	_block(149,87,670,360,SHADOW)
-	_block(143,81,670,360,PAPER)
-	_company(171,106)
-	_line(171,151,782,151,INK)
-	_ink(170,222,"On break",54,headline)
-	_ink(172,261,"Route 14",23,serif,PETROL)
-	_ink(173,293,_date(),16,mono,SOFT)
-	_line(172,371,784,371)
-	_ink(173,408,"Your shift saves each morning at the depot.",17,serif,PETROL)
+	_ticket(132,77,690,369,PAPER)
+	_company(170,107)
+	_line(170,148,783,148,INK,2)
+	_ink(171,205,"On break",41,headline)
+	_ink(171,259,state.district.name,27,serif,CARBON)
+	_ink(172,290,_date(),16,mono,CARBON)
+	_line(171,369,782,369)
+	_ink(171,410,"Your filed readings and field position are saved.",17,serif,INK)
 
 func _settings() -> void:
-	_desk()
 	_block(113,38,742,471,SHADOW)
-	_block(107,32,742,471,PAPER)
-	_ink(149,93,"Field settings",45,headline)
-	_ink(521,88,"CENTRAL WISCONSIN GAS & LIGHT",13,mono,PETROL,289,HORIZONTAL_ALIGNMENT_RIGHT)
-	_line(149,114,810,114,INK)
+	_block(109,36,742,470,Color("#c8ae7d"))
+	_paper(Rect2(105,31,742,470),CARD)
+	_ink(149,70,"CENTRAL WISCONSIN GAS & LIGHT",13,mono,SOFT)
+	_ink(147,105,"Field settings",34,headline)
+	_line(149,120,810,120,INK,2)
 	var opts: Dictionary = state.get("settings",{})
-	var levels := [inverse_lerp(0.3,2.0,float(opts.get("sensitivity",1.0))), inverse_lerp(60.0,95.0,float(opts.get("fov",75))), float(opts.get("volume",.8))]
-	for i in range(3):
-		var knob_x := lerpf(422,695,clampf(levels[i],0.0,1.0))
-		_block(knob_x - 6,146 + i*56,12,26,PETROL)
 	for item in [[159,"Look sensitivity","%.2f×" % float(opts.get("sensitivity",1.0))],[215,"Field of view","%d°" % int(opts.get("fov",75))],[271,"Volume","%d%%" % roundi(float(opts.get("volume",.8))*100)]]:
-		_ink(149,item[0]+7,item[1],21,sans)
-		_ink(715,item[0]+7,item[2],18,mono,INK,95,HORIZONTAL_ALIGNMENT_RIGHT)
+		_ink(149,item[0]+7,item[1],21,serif)
+		_ink(715,item[0]+7,item[2],18,mono,CARBON,95,HORIZONTAL_ALIGNMENT_RIGHT)
 		_line(149,item[0]+25,810,item[0]+25)
 	_line(149,391,810,391,INK)
-	_ink(149,439,"Preferences save automatically.",16,serif,PETROL)
+	_ink(149,439,"Preferences save automatically.",17,serif,SOFT)
 
 func _report() -> void:
-	_desk()
-	_block(145,32,682,481,SHADOW)
-	_block(140,27,682,481,CARD)
-	for i in range(17):
-		for x in [156,806]:
-			draw_circle(Vector2(x,43+i*28),4,Color("#788477"),true,-1,true)
-	for x in [171,791]:
-		draw_dashed_line(Vector2(x,33),Vector2(x,501),RULE,1.0,4.0)
-	_ink(198,65,"CENTRAL WISCONSIN GAS & LIGHT",14,mono)
-	_ink(198,88,"ROUTE 14    /    " + _date().to_upper(),13,mono,SOFT)
-	_line(198,107,759,107,INK)
-	_ink(198,139,"BOOK COMPLETE",14,mono,RUST)
-	_ink(194,201,"DONE  " + str(state.get("finish","—")),51,headline)
-	_line(198,224,759,224,INK)
-	_ink(198,253,"ACTUAL READS",15,mono)
-	_ink(396,253,"%02d" % int(state.get("reads",0)),17,mono)
-	_ink(198,281,"ESTIMATES",15,mono)
-	_ink(396,281,"%02d" % int(state.get("estimates",0)),17,mono)
-	_ink(478,253,"AFTERNOON LEFT",13,mono,SOFT)
-	_ink(478,282,str(state.get("free_time","")),22,mono)
-	_ink(198,312,"BEST FINISH",15,mono)
-	_ink(396,312,str(state.get("best","—")),16,mono)
-	_line(198,334,759,334,INK)
-	_ink(198,368,"NET PAY",16,mono)
-	_ink(492,370,str(state.get("pay","$56.40")),29,mono,INK,265,HORIZONTAL_ALIGNMENT_RIGHT)
-	_ink(198,399,"Fixed six-hour book  ·  $9.40 / hr",13,mono,SOFT)
-	var billing := int(state.get("billing",0))
-	if billing > 0: _ink(198,427,"Billing corrections  −$%d.00" % (2*billing),13,mono,RUST)
-	_ink(198,477,"READER COPY",12,mono,SOFT)
+	_block(140,23,680,489,SHADOW)
+	_paper(Rect2(136,19,680,489),CARD)
+	for x in [154,798]:
+		for y in range(32,505,20):
+			draw_circle(Vector2(x,y),3.5,Color("#5e5950"),true,-1,true)
+		var fold: int = x+15 if x<400 else x-15
+		draw_dashed_line(Vector2(fold,19),Vector2(fold,508),RULE,1,3)
+	_ink(193,58,"CENTRAL WISCONSIN GAS & LIGHT",21,MATRIX)
+	_ink(193,85,"%s    /    %s" % [str(state.district.name).to_upper(),_date().to_upper()],15,mono,SOFT)
+	draw_dashed_line(Vector2(193,101),Vector2(758,101),INK,1,5)
+	_ink(194,132,"BOOK COMPLETE",15,MATRIX,RUST)
+	_fit_ink(192,183,568,"DONE  "+str(state.get("finish","—")),45,MATRIX,INK)
+	for i in 3:
+		var top := 206 + i*38
+		if i % 2 == 0: _block(171,top,610,33,Color("#e0e4cf"))
+	var returned_reads := int(state.get("billing",0))
+	var adjustment := "−$%d.00" % (2 * returned_reads) if returned_reads else "$0.00"
+	var rows := [["ACTUAL READS",str(state.get("reads",0)).pad_zeros(2),"ESTIMATES",str(state.get("estimates",0)).pad_zeros(2)],
+		["BEST FINISH",str(state.get("best","—")),"FREE TIME",str(state.get("free_time",""))],
+		["BOOK RATE","$56.40","RETURNS",adjustment]]
+	for i in rows.size():
+		var y := 229+i*38
+		var row: Array = rows[i]
+		_ink(194,y,row[0],14,MATRIX)
+		_ink(294,y,row[1],18,MATRIX,INK,129,HORIZONTAL_ALIGNMENT_RIGHT)
+		_ink(458,y,row[2],14,MATRIX)
+		_ink(599,y,row[3],18,MATRIX,INK,156,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_dashed_line(Vector2(193,332),Vector2(758,332),INK,1,5)
+	_ink(194,368,"NET PAY",22,MATRIX)
+	_ink(492,370,str(state.get("pay","$56.40")),29,MATRIX,INK,265,HORIZONTAL_ALIGNMENT_RIGHT)
+	_para(194,406,325,state.assignment.report,17,serif,CARBON,20)
+	_ink(194,481,"READER COPY",13,MATRIX,SOFT)
 
 func _end() -> void:
-	_block(0,0,960,540,PAPER)
-	_company(46,28)
-	_line(46,69,914,69,INK,2)
-	_photo(Rect2(483,91,431,364))
-	_box(483,91,431,364,PETROL)
-	_ink(47,126,"END OF THE FIELD TRIAL",15,mono,RUST)
-	_ink(44,196,"Off the",64,headline)
-	_ink(44,259,"clock.",64,headline)
-	var endings := [
-		"The wagon is back at the depot. Someone left coffee on for the afternoon shift.",
-		"From the wagon, you can still see the drop wire running into the sumac.",
-		"Back at the depot, your reader still has that extra entry. Thirty-seven, on a four-stop sheet.",
-		"Back at the depot you sketch the floor joists from memory. You leave the space above them blank."
-	]
-	var mystery := clampi(int(state.get("mystery",0)),0,3)
-	_para(48,310,389,endings[mystery],20,serif,PETROL,26)
-	_folio("BOOK 14   /   READER COPY","ASHBY DISTRICT   ·   NOV. 1991")
+	_block(37,44,887,448,SHADOW)
+	_paper(Rect2(32,39,887,448),CARD)
+	_company(60,61)
+	_line(60,101,891,101,INK)
+	_ink(61,133,"WEEK ENDING NOV. 22, 1991",15,mono,RUST)
+	_ink(58,205,"Off the clock.",45,headline)
+	_para(61,252,398,state.ending,19,serif,INK,25)
+	_photo(Rect2(491,126,394,263))
+	_box(491,126,394,263,INK)
+	_ink(490,427,"READS     EST.      WEEK’S PAY",15,MATRIX,SOFT)
+	_ink(490,455,"%02d        %02d        $%.2f" % [int(state.weekly_reads),int(state.weekly_estimates),float(state.weekly_pay)],19,MATRIX,INK)

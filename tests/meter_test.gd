@@ -66,6 +66,20 @@ func run_meter() -> void:
 	for i in 4:
 		check(Meter.dial_turns_clockwise(i) == (i % 2 == 1), "alternating numbered dial faces")
 		check(floori(Meter.dial_position(3099.7, i)) == int("3099"[i]), "each hand agrees before a carry")
+	filed.clear()
+	warnings = 0
+	panel.open_meter({"address":"214 MILL","serial":"52612-14","kind":"dial","digits":5,
+		"value":100014.3,"last":99995,"usage":18,"day":2})
+	submit("0014")
+	check(filed.is_empty() and warnings == 0, "a five-dial face requires five digits")
+	key(KEY_BACKSPACE)
+	key(KEY_BACKSPACE)
+	submit("014")
+	check(filed == [[14,false]], "five-dial rollover with leading zeros")
+	check(Meter.true_reading(100014.3,5) == "00014", "five positions printed across carry")
+	for i in 5:
+		check(Meter.dial_turns_clockwise(i,5) == (i % 2 == 0),"five-dial direction")
+		check(floori(Meter.dial_position(17399.9,i,5)) == int("17399"[i]),"five-dial register gearing")
 	panel.free()
 	if failures == 0:
 		print("Meter direction, rollover, correction and confirmation checks passed.")

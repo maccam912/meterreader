@@ -2,6 +2,8 @@
 
 Dec 2, 2026 · @Matthew Koski
 
+The [full-game design](Meter%20Reader%20-%20Game%20Design%20Document.md) continues this five-day prototype into a complete game.
+
 ## Prototype goal and keep/skip criteria
 
 The prototype has to answer two questions. Is reading a route of meters fun on its own? And do the spaces between houses pull you off the route without being told to? It covers one route over 5 in-game days, about 90 minutes of play.

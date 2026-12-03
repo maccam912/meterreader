@@ -1,8 +1,230 @@
 {
-  "stops": [
-    {"id":"meter_elm","address":"1203 ELM","side":"FRONT","code":"PORCH RIGHT","kind":"odo","serial":"48213-03","last":2594,"usage":18.0,"values":[2612.4,2631.2]},
-    {"id":"meter_dog","address":"1207 ELM","side":"FRONT","code":"DOG WATCH","kind":"dial","serial":"48213-07","last":4709,"usage":17.0,"values":[4726.4,4743.7]},
-    {"id":"meter_oak","address":"1115 OAK","side":"FRONT","code":"OAK ST SIDE","kind":"dial","serial":"31790-15","last":3074,"usage":15.0,"values":[3089.6,3104.3]},
-    {"id":"vacant","address":"1117 OAK","side":"BK","code":"VACANT · EST · COUNT FROM ALLEY","kind":"vacant","serial":"—","last":-1,"usage":0.0,"values":[0.0,0.0]}
+  "districts": [
+    {
+      "id": "ashby",
+      "name": "Oak Ward",
+      "streets": [
+        "Elm",
+        "Oak"
+      ],
+      "map_note": "Oak runs 1115, then 1119. Arne counted the lots from the alley.",
+      "stops": [
+        {"id": "meter_elm", "address": "1203 ELM", "side": "FRONT", "code": "PORCH RIGHT", "kind": "odo", "serial": "48213-03", "last": 2594, "usage": 18, "value": 2612.4},
+        {"id": "meter_dog", "address": "1207 ELM", "side": "FRONT", "code": "DOG WATCH", "kind": "dial", "serial": "48213-07", "last": 4709, "usage": 17, "value": 4726.4},
+        {"id": "meter_1211_elm", "address": "1211 ELM", "side": "FRONT", "code": "DAY SLEEPER", "kind": "dial", "serial": "41028-11", "last": 1830, "usage": 24, "value": 1852.8, "utility": "gas"},
+        {"id": "meter_1213_elm", "address": "1213 ELM", "side": "BK", "code": "SUMAC AT GLASS", "kind": "dial", "serial": "41028-13", "last": 6347, "usage": 31, "value": 6391.2, "access": "brush", "access_note": "You ease the wet stems off the glass. The dial is clear."},
+        {"id": "meter_1215_elm", "address": "1215 ELM", "side": "FRONT", "code": "NEW REGISTER", "kind": "odo", "serial": "57190-15", "last": 381, "usage": 20, "value": 400.1},
+        {"id": "meter_1105_oak", "address": "1105 OAK", "side": "FRONT", "code": "TAKE CARE ON ICE", "kind": "odo", "serial": "31790-05", "last": 7380, "usage": 15, "value": 7398.5},
+        {"id": "meter_1109_oak", "address": "1109 OAK", "side": "FRONT", "code": "LIFT TIN COVER", "kind": "dial", "serial": "31790-09", "last": 848, "usage": 14, "value": 860.9, "access": "cover", "access_note": "The bent tin rain cover lifts on one good hinge.", "utility": "gas"},
+        {"id": "meter_oak", "address": "1115 OAK", "side": "FRONT", "code": "OAK ST SIDE", "kind": "dial", "serial": "31790-15", "last": 3074, "usage": 15, "value": 3089.6},
+        {"id": "meter_1119_oak", "address": "1119 OAK", "side": "FRONT", "code": "CHECK HOUSE NO.", "kind": "dial", "serial": "31790-19", "last": 1891, "usage": 12, "value": 1902.7},
+        {"id": "meter_1123_oak", "address": "1123 OAK", "side": "BK", "code": "KNOCK AT BACK", "kind": "odo", "serial": "52640-23", "last": 5711, "usage": 17, "value": 5726.2, "access": "knock", "access_note": "Mrs. Lindqvist opens the service cupboard. “Leave it on the hook when you’re through.”"}
+      ]
+    },
+    {
+      "id": "mill",
+      "name": "Mill Flats",
+      "streets": [
+        "Mill",
+        "Birch"
+      ],
+      "map_note": "11th crosses the tracks to Mill Flats. The tall stack is the pump house.",
+      "stops": [
+        {"id": "meter_202_mill", "address": "202 MILL", "side": "FRONT", "code": "DAY SHIFT", "kind": "odo", "serial": "52612-02", "last": 3302, "usage": 21, "value": 3325.7},
+        {"id": "meter_206_mill", "address": "206 MILL", "side": "BK", "code": "LIFT RAIN SHIELD", "kind": "dial", "serial": "52612-06", "last": 2108, "usage": 18, "value": 2124.8, "access": "cover", "access_note": "An old coffee tin keeps rain off the meter. You lift it by the handle.", "utility": "gas"},
+        {"id": "meter_210_mill", "address": "210 MILL", "side": "FRONT", "code": "NEW REGISTER", "kind": "odo", "serial": "59714-10", "last": 97, "usage": 12, "value": 110.4},
+        {"id": "meter_214_mill", "address": "214 MILL", "side": "FRONT", "code": "CHECK SEAL NO.", "kind": "dial", "serial": "52612-14", "last": 14860, "usage": 37, "value": 14900.1, "digits": 5},
+        {"id": "meter_218_mill", "address": "218 MILL", "side": "BK", "code": "CINDER LANE", "kind": "dial", "serial": "52612-18", "last": 5668, "usage": 26, "value": 5693.2},
+        {"id": "meter_301_birch", "address": "301 BIRCH", "side": "FRONT", "code": "EST LAST VISIT", "kind": "dial", "serial": "52613-01", "last": 739, "usage": 11, "value": 753.6},
+        {"id": "meter_305_birch", "address": "305 BIRCH", "side": "FRONT", "code": "KNOCK ON FRAME", "kind": "odo", "serial": "59715-05", "last": 6321, "usage": 14, "value": 6336.7, "access": "knock", "access_note": "“Give the door a tug, honey.” The woman inside lifts the hook for you."},
+        {"id": "meter_309_birch", "address": "309 BIRCH", "side": "FRONT", "code": "DAY SLEEPER", "kind": "dial", "serial": "52613-09", "last": 22286, "usage": 16, "value": 22300.0, "digits": 5},
+        {"id": "meter_313_birch", "address": "313 BIRCH", "side": "BK", "code": "CLEAR THE CANES", "kind": "odo", "serial": "59715-13", "last": 4192, "usage": 19, "value": 4211.5, "access": "brush", "access_note": "The raspberry canes bend away from the meter. One catches on your cuff."},
+        {"id": "meter_317_birch", "address": "317 BIRCH", "side": "FRONT", "code": "LOW USE", "kind": "dial", "serial": "52613-17", "last": 923, "usage": 6, "value": 930.8, "utility": "gas"}
+      ]
+    },
+    {
+      "id": "spur",
+      "name": "Spur End",
+      "streets": [
+        "Pine",
+        "Depot"
+      ],
+      "map_note": "East along Elm for the freight depot. Follow Elm west to return to Oak.",
+      "stops": [
+        {"id": "meter_402_pine", "address": "402 PINE", "side": "FRONT", "code": "NEW REGISTER", "kind": "odo", "serial": "61374-02", "last": 286, "usage": 17, "value": 301.6},
+        {"id": "meter_406_pine", "address": "406 PINE", "side": "BK", "code": "BRUSH AT GLASS", "kind": "dial", "serial": "48611-06", "last": 4128, "usage": 22, "value": 4148.4, "access": "brush", "access_note": "You hold a spruce branch aside with your elbow.", "utility": "gas"},
+        {"id": "meter_410_pine", "address": "410 PINE", "side": "FRONT", "code": "NO KNOCK", "kind": "dial", "serial": "48611-10", "last": 6794, "usage": 9, "value": 6801.9},
+        {"id": "meter_414_pine", "address": "414 PINE", "side": "FRONT", "code": "ELECTRIC HEAT", "kind": "dial", "serial": "48611-14", "last": 13460, "usage": 43, "value": 13502.2, "digits": 5},
+        {"id": "meter_418_pine", "address": "418 PINE", "side": "FRONT", "code": "CHECK HOUSE NO.", "kind": "odo", "serial": "61374-18", "last": 5347, "usage": 24, "value": 5374.8},
+        {"id": "meter_501_depot", "address": "501 DEPOT", "side": "FRONT", "code": "KNOCK FOR ACCESS", "kind": "dial", "serial": "48612-01", "last": 1577, "usage": 19, "value": 1595.4, "access": "knock", "access_note": "The old rail hand unhooks the panel. “My boy painted right over the catch.”"},
+        {"id": "meter_505_depot", "address": "505 DEPOT", "side": "FRONT", "code": "LOW USE", "kind": "dial", "serial": "48612-05", "last": 7089, "usage": 8, "value": 7099.8, "utility": "gas"},
+        {"id": "meter_509_depot", "address": "509 DEPOT", "side": "BK", "code": "USE SERVICE ALLEY", "kind": "odo", "serial": "61375-09", "last": 2886, "usage": 14, "value": 2900.1},
+        {"id": "meter_513_depot", "address": "513 DEPOT", "side": "FRONT", "code": "VERIFY SERIAL", "kind": "dial", "serial": "48612-13", "last": 28252, "usage": 16, "value": 28270.3, "digits": 5},
+        {"id": "meter_517_depot", "address": "517 DEPOT", "side": "BK", "code": "LIFT METER COVER", "kind": "odo", "serial": "61375-17", "last": 958, "usage": 31, "value": 990.5, "access": "cover", "access_note": "You lift the square cover. A moth has left its wings in the sill."}
+      ]
+    }
+  ],
+  "days": [
+    {
+      "district": 0,
+      "date": "Monday, November 18",
+      "weather": "39°F  Overcast",
+      "speaker": "DALE  /  ROUTE SUPERVISOR",
+      "gossip": "“Fourteen was Arne’s. Took him twenty years to land that book. Then he asked to go to drive-by.”",
+      "dispatch": "1203 Elm first. Arne left a card for 1117 Oak. VACANT. COUNT FROM ALLEY.",
+      "field_notes": {
+        "meter_elm": "A woman taps her kitchen window and holds up four fingers. Her little boy is counting along.",
+        "meter_1213_elm": "All the lights are out. The black mark on the meter disc comes around twice while you write.",
+        "meter_oak": "1115 on this porch. The next porch has 1119 in the same brass numbers.",
+        "meter_1123_oak": "Mrs. Lindqvist cracks the door. “Tell Arne I still have his good thermos.”"
+      },
+      "gap": {
+        "prompt": "Count the back lots",
+        "note": "1115. One fence space of sumac. 1119. A service drop sags into the middle space."
+      },
+      "pole": {},
+      "hatch": [],
+      "report": "File Arne’s loose cards at the back of the book."
+    },
+    {
+      "district": 1,
+      "date": "Tuesday, November 19",
+      "weather": "43°F  Drizzle",
+      "speaker": "TRISH  /  BILLING",
+      "gossip": "“Mrs. Lindqvist’s been on Oak since ’58. Says there’s never been a house at seventeen. Our parcel card agrees.”",
+      "dispatch": "Start at 202 Mill. Your ten accounts run along Mill and Birch.",
+      "field_notes": {
+        "meter_206_mill": "The man at the window mouths ‘baby asleep.’ When you nod, he gives you a thumbs-up.",
+        "meter_214_mill": "The service tag still says ASHBY PAPER CO. Someone crossed it out and wrote HOME.",
+        "meter_301_birch": "A note from the last reader gives directions home from here. The pencil has worn through at Oak.",
+        "meter_317_birch": "A postcard rests against the glass. THANKS FOR WALKING AROUND THE PEONIES. The date says June."
+      },
+      "gap": {
+        "prompt": "Part the wet sumac",
+        "note": "The rain has pulled the sumac down. There’s a meter on a post, with a thumb’s width of clear glass."
+      },
+      "pole": {
+        "last": -1,
+        "usage": 16,
+        "value": 38.4,
+        "code": "NO ACCOUNT",
+        "note": "No billing account. The handheld prints a work slip anyway. Supplement 37, 1117 Oak."
+      },
+      "hatch": [],
+      "report": "Dry the handheld before it goes back in the cradle."
+    },
+    {
+      "district": 2,
+      "date": "Wednesday, November 20",
+      "weather": "35°F  Low cloud",
+      "speaker": "RAY  /  RELIEF READER",
+      "gossip": "“The master book ends at thirty-six. My sheet had a thirty-seven too. Only mine said Depot Road.”",
+      "dispatch": "The wagon is on Pine. Work Pine and Depot on the old railway side of town.",
+      "field_notes": {
+        "meter_402_pine": "Somebody has chalked yesterday’s number on the siding at a child’s height.",
+        "meter_501_depot": "An old rail hand watches you work. “People think the tracks hum. It’s usually the wire.”",
+        "meter_513_depot": "Arne wrote across the card in red. READ THE SERIAL ON THE GLASS. The last two digits match.",
+        "meter_517_depot": "The homeowner has a second coffee cup ready. “Arne used to finish here. It’s still hot.”"
+      },
+      "gap": {
+        "prompt": "Inspect the post",
+        "note": "The number plate says 00037-17. A narrow path in the sumac leads from the post to a square iron lid."
+      },
+      "pole": {
+        "last": 38,
+        "usage": 16,
+        "value": 54.6,
+        "code": "UNLISTED SERVICE",
+        "note": "Sixteen units in a day. The usage chart calls that a family of four."
+      },
+      "hatch": [
+        {
+          "prompt": "Try the padlock",
+          "note": "The brass padlock is polished around the keyhole. You try every key on the company ring. None turns."
+        }
+      ],
+      "report": "Return the company key ring to the hook marked 14."
+    },
+    {
+      "district": 1,
+      "date": "Thursday, November 21",
+      "weather": "28°F  First snow",
+      "speaker": "TRISH  /  BILLING",
+      "gossip": "“Did you get in early? I’ve got an upload at five twelve. You were sitting right here when I unlocked.”",
+      "dispatch": "Mill and Birch again. Snow came through before dawn.",
+      "field_notes": {
+        "meter_202_mill": "Company boot treads in the fresh snow. The right heel has a chip the size of a dime.",
+        "meter_206_mill": "Same dark window. Same thumbs-up. The baby is still asleep.",
+        "meter_305_birch": "“The first reader this morning was quiet, too. Never even woke the dog.”",
+        "meter_317_birch": "The peony bed has been given a wide berth. The heel mark goes on past the end of Birch."
+      },
+      "gap": {
+        "prompt": "Follow the boot tread",
+        "note": "Two rows of nail heads and a nick in the heel. The prints enter the sumac. All the toes point in."
+      },
+      "pole": {
+        "last": 54,
+        "usage": 16,
+        "value": 70.3,
+        "code": "05:12  /  YOUR ID",
+        "stamp": "05:12",
+        "note": "The morning upload gives 0070 under your reader ID. You picked up this handheld at seven thirty."
+      },
+      "hatch": [
+        {
+          "prompt": "Inspect the padlock",
+          "note": "The padlock hangs open. There’s snow on the underside of the hasp. The boot prints end at the lid."
+        }
+      ],
+      "report": "The dock prints two clock-in slips for your reader number."
+    },
+    {
+      "district": 0,
+      "date": "Friday, November 22",
+      "weather": "16°F  Cold snap",
+      "speaker": "DALE  /  ROUTE SUPERVISOR",
+      "gossip": "“I can cross a line off a sheet. Can’t do much about a meter that’s still there. You finish up how you like.”",
+      "dispatch": "Last sheet of the week. Start at 1203 Elm and bring the wagon home.",
+      "field_notes": {
+        "meter_elm": "The little boy is waiting with a pencil of his own. He writes down the time you got here.",
+        "meter_1213_elm": "Another fast disc behind a dark window. A mitten sits over the doorbell.",
+        "meter_1105_oak": "The washing behind the house has frozen stiff. One shirtsleeve sticks straight out.",
+        "meter_1123_oak": "Mrs. Lindqvist gives you the thermos after all. It’s full. “In case you stay out after dinner.”"
+      },
+      "gap": {
+        "prompt": "Inspect the service drop",
+        "note": "Frost on every wire except the one dropping to 1117. The post is humming through the frozen ground."
+      },
+      "pole": {
+        "last": 70,
+        "usage": 16,
+        "value": 54.2,
+        "code": "CHECK REVERSE",
+        "note": "0054. The glass still carries yesterday’s grease-pencil 0070. The conduit goes under the iron lid."
+      },
+      "hatch": [
+        {
+          "prompt": "Lift the iron lid",
+          "note": "Dry joists overhead. You put your hand against the boards. Above them, where a kitchen ought to be, is open sky."
+        },
+        {
+          "prompt": "Lift the second trap",
+          "note": "A porcelain meter hangs from the joist. Under it a smaller trap has the same thumb latch, bright where hands have rubbed it."
+        },
+        {
+          "prompt": "Lift the third trap",
+          "note": "A third lid gives under your thumb. Down in the dark a printer takes up its slack. Your handheld scrolls to 38 OF 36."
+        }
+      ],
+      "report": "Weekly sheets go in the tray by the back door."
+    }
+  ],
+  "endings": [
+    "Dale takes the spare cup off the radiator. The coffee is still hot enough to steam. You have the whole weekend off.",
+    "You pencil the empty lot onto Arne’s map. At the depot you lay a ruler on Oak. All the other lots come out even.",
+    "Trish files your extra slip under street lighting. Later you find the carbon in your coat, the address legible on both sides.",
+    "Back at the depot you hang the keys in order. All fourteen are there. You remember the little circle the padlock left in your palm.",
+    "You scrape the snow off your boots at the depot. Both your heels are whole. Two clock-in slips wait for a signature.",
+    "On the depot table you sketch the three lids, one below the other. You leave the space above the joists blank. The last line of the carbon reads 38 OF 36."
   ]
 }

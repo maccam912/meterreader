@@ -283,7 +283,7 @@ def house(b,x,z,w,d,wall,trim,roofcol,side=1,floors=1,porch=True,feature=False,r
             rock(b,xx,.25,front+side*.28,.34,.35,.30,rng.choice(["677252","626b4a","73734d"]))
         box(b,x-w*.34,.99,front+side*.20,1.25,.15,.33,"725e49")
 
-def meter(b,x,y,z,s=1,kind="dial"):
+def meter(b,x,y,z,s=1,kind="dial",digits=4):
     # Service enclosure, glass rim, ceramic switch and tamper seal.
     silver="a2a499"
     box(b,x,y,z-s*.10,.48,.66,.20,"707971")
@@ -295,8 +295,8 @@ def meter(b,x,y,z,s=1,kind="dial"):
         box(b,x,y+.087,z+s*.133,.23,.085,.016,"3d463f")
         for i in range(4):box(b,x+(i-1.5)*.053,y+.09,z+s*.144,.023,.039,.008,"d1d0b5")
     else:
-        for i in range(4):
-            xx=x+(i-1.5)*.065
+        for i in range(digits):
+            xx=x+(i-(digits-1)*.5)*(.265/digits)
             rod(b,(xx,y+.095,z+s*.133),(xx,y+.095,z+s*.14),.029,"626d62",9)
             rod(b,(xx,y+.095,z+s*.141),(xx+.012,y+.116,z+s*.144),.007,"d3d8ba",4)
     box(b,x,y-.017,z+s*.135,.22,.018,.014,"8b6547")
@@ -422,18 +422,21 @@ def shed(b,x,z,w,d,c):
         box(b,x+xoff*w,1,z+d/2+.04,.095,2.01,.12,"b0a68f")
 
 grass=Mesh("DormantTurf")
-box(grass,0,-.20,-12,220,.30,190,"7e805c")
+# Four adjoining patches leave a real aperture through to the crawlspace.
+for x1,x2,z1,z2 in [(-82,-3.68,-131.5,63.5),(-2.32,158,-131.5,63.5),
+        (-3.68,-2.32,-131.5,-20.29),(-3.68,-2.32,-19.01,63.5)]:
+    box(grass,(x1+x2)/2,-.20,(z1+z2)/2,x2-x1,.30,z2-z1,"7e805c")
 # Dirt yards, bare seeded lawn and darker strips of well-trodden ground.
 for x,z,w,d in [(-10,-3,13.3,14),(5,-3,13.7,14),(-11,-22,13,13),(5,-22,13,13)]:
     box(grass,x,-.04,z,w,.079,d,rng.choice(["86855e","89865f","83805b"]))
 grass.finish()
 road=Mesh("Survey - streets and verges")
 for zz in [9,-32]:
-    box(road,0,-.017,zz,158,.045,5.88,"666a66")
+    box(road,-1,-.017,zz,114,.045,5.88,"666a66")
     for s in (-1,1):
-        box(road,0,.037,zz+s*3.03,158,.116,.24,"aca793")
-        box(road,0,.026,zz+s*3.80,158,.092,1.42,"b9b39f")
-        for i in range(-65,67,2):
+        box(road,-1,.037,zz+s*3.03,114,.116,.24,"aca793")
+        box(road,-1,.026,zz+s*3.80,114,.092,1.42,"b9b39f")
+        for i in range(-57,56,2):
             if abs(i-18)<3.3:continue
             box(road,i,.075,zz+s*3.80,.020,.009,1.40,"999782")
     for k in range(58):
@@ -453,7 +456,10 @@ for xx in [14.29,21.71]:
 # Gravel shortcut.
 box(road,0,-.008,-13,55,.064,3.14,"a19a7e")
 for xx in [-24,-2.66,12]:
-    box(road,xx,.005,-10,1.33,.055,35.4,"a49b7d")
+    if xx == -2.66:
+        box(road,xx,.005,-5.66,1.33,.055,26.72,"a49b7d")
+    else:
+        box(road,xx,.005,-10,1.33,.055,35.4,"a49b7d")
 for i in range(1250):
     xx=rng.uniform(-27,26);zz=rng.uniform(-14.54,-11.46)
     r=rng.uniform(.018,.10)
@@ -580,8 +586,10 @@ for i in range(4):
         rod(yards,(xx+.321,.14+j*.20,zz+.024),(xx+.330,.14+j*.20,zz+.024),.091,"b69c73",7)
 yards.finish()
 
-vehicles=Mesh("Fleet wagon and parked vehicles")
-car(vehicles,-17,8.30,"bbbca1",True)
+wagon=Mesh("FleetWagon",(-17,0,8.30))
+car(wagon,-17,8.30,"bbbca1",True)
+wagon.finish()
+vehicles=Mesh("Parked vehicles")
 car(vehicles,-22,-31.1,"7e8f8b")
 car(vehicles,6.8,14.9,"965f4e")
 car(vehicles,27.0,-29.4,"88867c")
@@ -638,11 +646,20 @@ for x in [-3.45,-2.56]:
 box(trap,-3,.23,-19.12,.24,.049,.06,"4f5547")
 trap.finish()
 trapwell=Mesh("Under the cellar lid")
-box(trapwell,-3,.029,-19.65,1.40,.041,1.28,"393d31")
-for x in [-3.66,-2.34]:box(trapwell,x,.077,-19.65,.08,.10,1.3,"70664e")
-for z in [-20.29,-19.01]:box(trapwell,-3,.073,z,1.40,.10,.08,"756c54")
-# Joists descend into shadow under the lot.
-for i in range(4):box(trapwell,-3,.061,-20.02+.24*i,.95-.12*i,.022,.046,tint("8a795b",1-i*.11))
+# Rough-stone foundation, buried service conduit and the cut faces of floor joists.
+for level in range(10):
+    for side in [-1,1]:
+        x=-3+side*.69
+        z=-19.65+side*.655
+        box(trapwell,x,-.12-.19*level,-19.65,.09,.19,1.35,tint("8d8875",1-.05*level))
+        box(trapwell,-3,-.12-.19*level,z,1.41,.19,.08,tint("8f876f",1-.05*level))
+        for j in range(2):
+            box(trapwell,x-side*.048,-.13-.19*level,-20.09+.45*j+(level%2)*.17,
+                .01,.16,.015,"645f51")
+for x in [-3.66,-2.34]:box(trapwell,x,.055,-19.65,.09,.13,1.30,"897a60")
+for z in [-20.29,-19.01]:box(trapwell,-3,.055,z,1.4,.13,.09,"897a60")
+box(trapwell,-3,-2.0,-19.65,1.36,.18,1.31,"272f2a")
+rod(trapwell,(-3.57,-1.76,-20.08),(-3.57,-.12,-20.08),.027,"91988b",7)
 trapwell.finish()
 
 store=Mesh("Kroll's grocery - closed for the season")
@@ -735,14 +752,18 @@ back=Mesh("Ravine and distant treeline")
 for i in range(200):
     side=i%4
     if side in (0,1):
-        x=rng.uniform(-79,80); z=rng.uniform(-78,-56) if side==0 else rng.uniform(27,55)
+        x=rng.uniform(-65,142); z=rng.uniform(-124,-101) if side==0 else rng.uniform(36,61)
     else:
-        z=rng.uniform(-58,34);x=rng.uniform(-83,-58) if side==2 else rng.uniform(53,81)
+        z=rng.uniform(-102,36);x=rng.uniform(-80,-59) if side==2 else rng.uniform(134,158)
     tree(back,x,z,rng.uniform(4.5,10.6),True,False)
 for k in range(14):
     x=-59+k*.43;z=-6-k*1.7
     rock(back,x,.50,z,3.3,1.0,3.9,"74785c")
 back.finish()
+
+# Build the additional service districts with the same authored model kit.
+import runpy
+runpy.run_path(str(ROOT / "art/town/build_districts.py"), init_globals=globals())
 
 # Keep the source useful in Blender: all meshes are named and one material carries
 # the vertex-painted palette. The game receives only glTF mesh data.

@@ -10,8 +10,7 @@ var sensitivity := 1.0
 var invert := false
 var bob := true
 var _pitch := 0.0
-var _stride := 0.0
-var _footfall := 0.0
+var _step_phase := 0.5
 
 
 func _ready() -> void:
@@ -35,7 +34,7 @@ func place(at: Transform3D) -> void:
 	rotation = Vector3(0, rotation.y, 0)
 	eye.rotation.x = _pitch
 	velocity = Vector3.ZERO
-	_footfall = 0
+	_step_phase = 0.5
 
 
 func set_walking(on: bool) -> void:
@@ -67,11 +66,13 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, wanted.z, 22 * delta)
 	velocity.y = -0.5 if is_on_floor() else velocity.y - 16 * delta
 	move_and_slide()
-	var distance := Vector2(get_real_velocity().x, get_real_velocity().z).length() * delta
-	_stride += distance * 4.6
-	_footfall += distance
-	if _footfall >= (1.53 if speed > 3 else 1.24) and is_on_floor():
-		_footfall = 0
-		step.emit()
-	var amount := minf(direction.length(), 1.0) * 0.021 if bob else 0.0
-	eye.position.y = lerpf(eye.position.y, 1.56 + sin(_stride) * amount, minf(1, delta * 18))
+	var travel_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	if is_on_floor() and travel_speed > 0.05:
+		_step_phase += travel_speed * delta / (1.72 if speed > 3 else 1.38)
+		if _step_phase >= 1.0:
+			_step_phase = fmod(_step_phase, 1.0)
+			step.emit()
+	else:
+		_step_phase = 0.5
+	var amount := clampf(travel_speed / 2.7, 0.0, 1.0) * 0.021 if bob and is_on_floor() else 0.0
+	eye.position.y = lerpf(eye.position.y, 1.56 - cos(_step_phase * TAU) * amount, minf(1, delta * 18))

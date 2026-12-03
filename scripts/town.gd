@@ -1,18 +1,34 @@
 extends Node3D
-## Walkable Elm–Oak block, in metres. Blender supplies the geometry and vertex paint.
+## A continuous service territory. The Blender survey markers anchor each account and collider.
 const STREET_MODEL = preload("res://assets/models/town_ashby.glb")
 const NOVEMBER_SKY = preload("res://scripts/town_sky.gdshader")
-const METER_POINTS := {
-	"meter_elm": Vector3(-7.5, 1.45, 0.85),
-	"meter_dog": Vector3(7.8, 1.45, 0.85),
-	"meter_oak": Vector3(7.5, 1.45, -26.94)
-}
+const WAGONS := {"ashby": Vector2(-17,8.3), "mill": Vector2(-36,-60.1), "spur": Vector2(62,8.2)}
+const FIRST := {"ashby":"meter_elm", "mill":"meter_202_mill", "spur":"meter_402_pine"}
+const WAGON_REACH := 3.65
+# Hood and cargo body sit below the taller glass cabin and roof rack.
+const WAGON_BODY := AABB(Vector3(-2.43,.15,-.98), Vector3(4.86,1.01,1.96))
+const WAGON_CABIN := AABB(Vector3(-2.09,1.0,-.91), Vector3(3.49,.88,1.82))
 const GATE_HINGE := Vector3(7.13, 0, 4.48)
 const DOG_START := Vector3(6.4, 0.02, 3.45)
 const POLE := Vector3(-3, 1.5, -16.32)
 const HATCH := Vector3(-3, 0.18, -19.45)
 
 var model: Node3D
+var meters := {}
+var district_lots := {"ashby":[], "mill":[], "spur":[]}
+var wagon: Node3D
+var wagon_body: StaticBody3D
+var painted := ShaderMaterial.new()
+var treads: Node3D
+var padlock: Node3D
+var lot_dirt: Node3D
+var inner_lids: Array[Node3D] = []
+var lift_details: Array[Node3D] = []
+var covers := {}
+var snow_caps := {}
+var footways: Array[PackedVector2Array] = []
+var _district := "ashby"
+var _lift_count := 0
 var terrain: StaticBody3D
 var gate_body: StaticBody3D
 var gate: Node3D
@@ -30,7 +46,6 @@ var _day := 1
 var _dusk := -1.0
 var _gate_open := false
 var _friendly := false
-var _lid_open := false
 var _gate_tween: Tween
 var _lid_tween: Tween
 var _dog_tween: Tween
@@ -41,7 +56,6 @@ func _ready() -> void:
 	add_child(model)
 	# Godot's GLTF importer keeps COLOR_0 on the mesh, but may leave the
 	# imported material's vertex-paint flag off. The palette is the artwork.
-	var painted := ShaderMaterial.new()
 	painted.shader = preload("res://scripts/town_paint.gdshader")
 	for part in model.find_children("*", "MeshInstance3D", true, false):
 		(part as MeshInstance3D).material_override = painted
@@ -59,6 +73,31 @@ func _ready() -> void:
 	for part in model.get_children():
 		if part.name.to_lower().begins_with("under"):
 			well = part as Node3D
+	wagon = model.find_child("FleetWagon", true, false)
+	treads = model.find_child("MorningTreads", true, false)
+	padlock = model.find_child("TrapPadlock", true, false)
+	lot_dirt = model.find_child("UndisturbedLot", true, false)
+	for stage in range(1, 3):
+		inner_lids.append(model.find_child("InnerHatch" + str(stage),true,false))
+	for stage in range(1, 4):
+		lift_details.append(model.find_child("BelowLift" + str(stage), true, false))
+	for marker: Node3D in model.find_children("Read_*", "Node3D", true, false):
+		var parts := String(marker.name).split("_", false, 2)
+		var id := parts[2]
+		meters[id] = marker
+		district_lots[parts[1]].append({"id":id, "point":Vector2(marker.position.x, marker.position.z)})
+	for cover: Node3D in model.find_children("Cover_*", "MeshInstance3D", true, false):
+		covers[String(cover.name).trim_prefix("Cover_")] = cover
+	for cap: Node3D in model.find_children("Snow_*", "MeshInstance3D", true, false):
+		snow_caps[String(cap.name).trim_prefix("Snow_")] = cap
+	# Preserve the compacted tread and the dry wood below the earth in winter.
+	var sheltered_paint := painted.duplicate() as ShaderMaterial
+	for sheltered: Node3D in lift_details + inner_lids + [well,treads]:
+		(sheltered as MeshInstance3D).material_override = sheltered_paint
+	(treads as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for ward: String in district_lots:
+		for route: Dictionary in paper_map(ward).roads:
+			footways.append(route.points)
 	_make_sky()
 	_make_drizzle()
 	_build_collisions()
@@ -66,9 +105,57 @@ func _ready() -> void:
 	set_day(1)
 
 func spawn_transform() -> Transform3D:
-	var position_at_curb := Vector3(-12.3, 0.17, 5.80)
-	var view := Vector3(-7.5, 1.65, 0.72) - (position_at_curb + Vector3.UP * 1.56)
+	var curb: Vector2 = WAGONS[_district] + Vector2(4.7,-2.5)
+	var position_at_curb := Vector3(curb.x, .17, curb.y)
+	var first: Node3D = meters[FIRST[_district]]
+	var view := first.position - (position_at_curb + Vector3.UP * 1.56)
 	return Transform3D(Basis.looking_at(view.normalized(), Vector3.UP), position_at_curb)
+
+func paper_map(ward: String) -> Dictionary:
+	var bounds: Rect2
+	var lines: Array
+	var paths: Array
+	var landmarks: Array
+	match ward:
+		"mill":
+			bounds = Rect2(-56,-97,81,50)
+			lines = [["Mill St", -45,-61, 23,-61], ["Birch St", -40,-90, 23,-90],
+				["11th St", 18,-96, 18,-48], ["Mill Court", -40,-90, -40,-61]]
+			paths = [PackedVector2Array([Vector2(-40,-75),Vector2(18,-75)])]
+			landmarks = [{"name":"Pump house", "point":Vector2(-47,-74)},
+				{"name":"Oak via tracks", "point":Vector2(18,-52)}]
+		"spur":
+			bounds = Rect2(51,-46,83,67)
+			lines = [["Pine St", 53,9, 101,9, 113,13, 126,13], ["Depot Rd", 53,-32, 56,-32, 62,-27, 126,-27],
+				["Spur Rd",56,-32,56,9],["Turnaround",126,-27,126,13]]
+			paths = [PackedVector2Array([Vector2(56,-9),Vector2(126,-9)])]
+			landmarks = [{"name":"Freight depot", "point":Vector2(97,-38)},
+				{"name":"To Elm", "point":Vector2(54,11)}]
+		_:
+			ward = "ashby"
+			bounds = Rect2(-36,-53,90,83)
+			lines = [["Oak St",-36,-32,54,-32], ["Elm St",-36,9,54,9], ["11th St",18,-53,18,29]]
+			paths = [PackedVector2Array([Vector2(-27,-13),Vector2(18,-13)]),
+				PackedVector2Array([Vector2(-3,4),Vector2(-3,-19)])]
+			landmarks = [{"name":"Water tank","point":Vector2(-29,-47)},
+				{"name":"Kroll’s","point":Vector2(28,-2)}, {"name":"Count","point":Vector2(-3,-17)}]
+	var roads := []
+	for line: Array in lines:
+		var points := PackedVector2Array()
+		for i in range(1,line.size(),2):
+			points.append(Vector2(line[i],line[i+1]))
+		roads.append({"name":line[0], "points":points})
+	return {"bounds":bounds, "roads":roads, "paths":paths, "lots":district_lots[ward],
+		"landmarks":landmarks, "wagon":WAGONS[ward]}
+
+func footing_at(point: Vector3) -> String:
+	var xz := Vector2(point.x,point.z)
+	for line: PackedVector2Array in footways:
+		for i in range(1,line.size()):
+			if xz.distance_squared_to(Geometry2D.get_closest_point_to_segment(xz,line[i-1],line[i])) < 21.2:
+				return "pavement"
+	# The dirt alleys have a softer surface than the paved footways.
+	return "yard"
 
 func _make_sky() -> void:
 	var cloud_cover := Sky.new()
@@ -144,8 +231,9 @@ func set_dusk(amount: float) -> void:
 	weather.ambient_light_energy = lerpf(0.72, 0.43, factor)
 	weather.fog_light_color = Color("#bdc4b9").lerp(Color("#b2a594"), factor)
 
-func set_day(which: int) -> void:
+func set_day(which: int, district_id: String = "ashby") -> void:
 	_day = which
+	_district = district_id if WAGONS.has(district_id) else "ashby"
 	if not is_node_ready() and not is_instance_valid(model):
 		return
 	if _gate_tween: _gate_tween.kill()
@@ -153,18 +241,37 @@ func set_day(which: int) -> void:
 	if _dog_tween: _dog_tween.kill()
 	_gate_open = false
 	_friendly = false
-	_lid_open = false
+	_lift_count = 0
+	var parked_at: Vector2 = WAGONS[_district]
+	wagon.position = Vector3(parked_at.x,0,parked_at.y)
+	wagon_body.position = wagon.position
+	treads.visible = which == 4
+	padlock.visible = which in [3,4]
+	padlock.position = Vector3(.115,-.045,.005) if which == 4 else Vector3.ZERO
+	lot_dirt.visible = which < 3
+	for inner: Node3D in inner_lids:
+		inner.rotation.x = 0
+		inner.hide()
+	for detail: Node3D in lift_details:
+		detail.hide()
+	for cover: Node3D in covers.values():
+		cover.show()
+	for cap: Node3D in snow_caps.values():
+		cap.visible = which == 4
+	var snow := 1.0 if which == 4 else (0.68 if which == 5 else 0.0)
+	painted.set_shader_parameter("snow", snow)
+	lawn_paint.set_shader_parameter("snow", snow)
 	_gate_reset()
 	if register: register.visible = which >= 2
-	if puddles: puddles.visible = which >= 2
-	if lawn_paint: lawn_paint.set_shader_parameter("wetness", 1.0 if which >= 2 else 0.0)
+	if puddles: puddles.visible = which == 2
+	if lawn_paint: lawn_paint.set_shader_parameter("wetness", 1.0 if which == 2 else 0.0)
 	if drizzle:
-		drizzle.visible = which >= 2
-		drizzle.emitting = which >= 2
+		drizzle.visible = which == 2
+		drizzle.emitting = which == 2
 	if lid:
-		lid.visible = which >= 2
+		lid.visible = which >= 3
 		lid.rotation.x = 0
-	if well: well.visible = which >= 2
+	if well: well.visible = which >= 3
 	if dog:
 		dog.position = DOG_START
 		dog.rotation = Vector3.ZERO
@@ -172,6 +279,10 @@ func set_day(which: int) -> void:
 		sky_paint.set_shader_parameter("horizon", Color("#c8c9b9"))
 		sky_paint.set_shader_parameter("zenith", Color("#889a9d"))
 		sky_paint.set_shader_parameter("clouds", Color("#d6d4c2"))
+	elif which >= 4:
+		sky_paint.set_shader_parameter("horizon", Color("#d4d8d4"))
+		sky_paint.set_shader_parameter("zenith", Color("#798fa9") if which == 5 else Color("#98a6b4"))
+		sky_paint.set_shader_parameter("clouds", Color("#b0bfd1") if which == 5 else Color("#dee3e4"))
 	else:
 		sky_paint.set_shader_parameter("horizon", Color("#b3c0bd"))
 		sky_paint.set_shader_parameter("zenith", Color("#788d96"))
@@ -199,7 +310,7 @@ func _build_collisions() -> void:
 	terrain = StaticBody3D.new()
 	terrain.name = "Ground_and_structures"
 	add_child(terrain)
-	_collision_box(terrain, Vector3(0,-0.48,-10), Vector3(120,1,106))
+	_collision_box(terrain, Vector3(37,-0.48,-33), Vector3(200,1,142))
 	# House footprints include their weatherboard cladding, separate from their porches.
 	for lot in [
 		[-10,-2.72,6.85,6.42],[5,-2.72,7.08,6.42],[5,-23.25,7,6.62],[-11,-23.1,6.9,6.94],
@@ -214,7 +325,7 @@ func _build_collisions() -> void:
 	# Low porch decks, which have no mandatory book interactions.
 	for porch in [[-10.82,1.30],[4.15,1.30],[4.16,-27.38],[-11.84,-27.39]]:
 		_collision_box(terrain, Vector3(porch[0],0.22,porch[1]), Vector3(3.12,0.44,1.40))
-	for vehicle in [[-17,8.3],[-22,-31.1],[6.8,14.9],[27,-29.4]]:
+	for vehicle in [[-22,-31.1],[6.8,14.9],[27,-29.4]]:
 		_collision_box(terrain,Vector3(vehicle[0],0.77,vehicle[1]),Vector3(4.55,1.45,1.76))
 	for line in [
 		[0.8,4.48,7.13,4.48],[8.48,4.48,10.38,4.48],[0.8,4.48,0.8,-7.28],[10.38,4.48,10.38,-7.28],
@@ -228,18 +339,24 @@ func _build_collisions() -> void:
 		[-17.7,2.43],[-3.74,2.65],[11.42,2.05],[-13.7,-6.4],[-4.9,-8.1],[1.34,-8],
 		[11.1,-10],[-18.7,-8.4],[-7,-17.8],[-.31,-24.45],[-.34,-27.6],[-17.1,-27.1],[11.4,-26.96]]:
 		_collision_box(terrain,Vector3(p[0],1.6,p[1]),Vector3(.26,3.2,.26))
-	# The storefront, neighborhood and treeline give the walkable block a horizon.
-	_collision_box(terrain,Vector3(-42,2,-10),Vector3(1,4,70))
-	_collision_box(terrain,Vector3(35,2,-10),Vector3(1,4,70))
-	_collision_box(terrain,Vector3(-3,2,-45),Vector3(78,4,1))
-	_collision_box(terrain,Vector3(-3,2,23),Vector3(78,4,1))
+	for marker: Node3D in model.find_children("Solid_*", "Node3D", true, false):
+		_collision_box(terrain,marker.position,marker.scale.abs())
+	# Follow the continuous treeline around all three districts.
+	_collision_box(terrain,Vector3(-56,2,-32),Vector3(1,4,138))
+	_collision_box(terrain,Vector3(133,2,-32),Vector3(1,4,138))
+	_collision_box(terrain,Vector3(38,2,-99),Vector3(191,4,1))
+	_collision_box(terrain,Vector3(38,2,35),Vector3(191,4,1))
+	wagon_body = StaticBody3D.new()
+	wagon_body.name = "Utility_wagon"
+	add_child(wagon_body)
+	_collision_box(wagon_body,Vector3(0,.77,0),Vector3(4.55,1.45,1.76))
 	gate_body = StaticBody3D.new()
 	gate_body.name = "Gate_sweep"
 	gate_body.position = GATE_HINGE
 	add_child(gate_body)
 	_collision_box(gate_body,Vector3(.65,.49,0),Vector3(1.29,.98,.10))
 
-func _sign(words: String, point: Vector3, yaw: float, size: float, ink: Color, font_size: int = 64) -> void:
+func _sign(words: String, point: Vector3, yaw: float, size: float, ink: Color, font_size: int = 64, parent: Node3D = self) -> void:
 	var label := Label3D.new()
 	label.text = words
 	label.font_size = font_size
@@ -251,7 +368,8 @@ func _sign(words: String, point: Vector3, yaw: float, size: float, ink: Color, f
 	label.position = point
 	label.rotation.y = yaw
 	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-	add_child(label)
+	label.visibility_range_end = 34
+	parent.add_child(label)
 
 func _lettering() -> void:
 	var ink := Color("#2e4138")
@@ -265,29 +383,53 @@ func _lettering() -> void:
 			_sign("11TH ST",Vector3(13.81+.043*s,2.92,street[1]),PI*.5*s,.00306,Color("#e0ddc3"))
 	_sign("K R O L L ’ S   G R O C E R Y",Vector3(28,3.34,1.779),0,.00825,Color("#5c5343"))
 	_sign("A S H B Y",Vector3(-29,12.68,-44.62),0,.0092,Color("#586e63"))
-	for s in [-1,1]:
-		_sign("CW   G & L",Vector3(-17.01,.83,8.30+.907*s),0 if s>0 else PI,.0027,Color("#4c6255"))
+	for side in [-1,1]:
+		_sign("CW   G & L",Vector3(-.01,.83,.907*side),0 if side>0 else PI,.0027,Color("#4c6255"),64,wagon)
+	for marker: Node3D in model.find_children("Plate_*","Node3D",true,false):
+		_sign(String(marker.name).trim_prefix("Plate_"),marker.position,0 if marker.basis.z.z > 0 else PI,.00365,ink)
+	for marker: Node3D in model.find_children("Street_*","Node3D",true,false):
+		var words := String(marker.name).trim_prefix("Street_").to_upper() + (" RD" if marker.name == &"Street_Depot" else " ST")
+		for side in [-1,1]:
+			_sign(words,marker.position + Vector3.BACK*.09*mini(0,side),0 if side>0 else PI,.0031,Color("#e0ddc3"))
+	for marker: Node3D in model.find_children("Cross_*","Node3D",true,false):
+		var words := String(marker.name).split("_")[1].to_upper()
+		for side in [-1,1]:
+			_sign(words + (" RD" if words == "SPUR" else " ST"),marker.position+Vector3.RIGHT*.09*mini(0,side),PI*.5*side,.00275,Color("#e0ddc3"))
+	for marker: Node3D in model.find_children("Letter_*","Node3D",true,false):
+		var pump := marker.name == &"Letter_PumpHouse"
+		_sign("ASHBY  •  PUMP No. 2" if pump else "SPUR END", marker.position,0,.0067 if pump else .0080,ink)
+	var boards := {"MillFlats":"MILL FLATS ↑","OakStreet":"↓ OAK WARD","SpurEnd":"SPUR END →","ElmStreet":"← ELM STREET"}
+	for marker: Node3D in model.find_children("Board_*","Node3D",true,false):
+		for side in [-1,1]:
+			_sign(boards[String(marker.name).trim_prefix("Board_")],marker.position+Vector3.BACK*.132*mini(0,side),0 if side>0 else PI,.0038,Color("#e9ddbb"))
 
 func get_target(origin: Vector3, forward: Vector3) -> String:
-	var points := METER_POINTS.duplicate()
-	points["car"] = Vector3(clampf(origin.x,-18.6,-15.48),1.01, 7.39 if origin.z < 8.3 else 9.21)
+	var parked := wagon.position
+	var from_wagon := origin - parked
+	var ray_end := from_wagon + forward * WAGON_REACH
+	if WAGON_BODY.intersects_segment(from_wagon,ray_end) != null or WAGON_CABIN.intersects_segment(from_wagon,ray_end) != null:
+		return "car"
+	var points := {}
+	for lot: Dictionary in district_lots[_district]:
+		var marker: Node3D = meters[lot.id]
+		if marker.basis.z.dot(origin-marker.position) > -.18:
+			points[lot.id] = marker.position
+	# Also accept the forgiving near-door cone on small touchscreens.
+	points["car"] = parked + Vector3(clampf(origin.x-parked.x,-1.6,1.52),1.01, -.91 if origin.z < parked.z else .91)
 	points["dog"] = dog.position + Vector3(-.35,.75,0) if dog else DOG_START + Vector3.UP*.75
 	points["gate"] = GATE_HINGE + Vector3(.65,.83,0).rotated(Vector3.UP, gate_body.rotation.y)
 	points["gap"] = POLE if _day >= 2 else POLE + Vector3.UP*.72
-	if _day >= 2: points["trap"] = HATCH
+	if _day >= 3: points["trap"] = HATCH
 	var picked := ""
 	var best := -1.0
 	for id: String in points:
 		var spot: Vector3 = points[id]
 		var distance := origin.distance_to(spot)
 		var limit := 3.05
-		if id == "car": limit = 3.65
+		if id == "car": limit = WAGON_REACH
 		if id == "gap": limit = 3.55
 		var delta := spot-origin
 		if distance > limit or distance < .04: continue
-		# Meters cannot be read from the other side of their house wall.
-		if (id == "meter_dog" or id == "meter_elm") and origin.z < .52: continue
-		if id == "meter_oak" and origin.z > -26.58: continue
 		var aim := forward.dot(delta/distance)
 		# The context button is usable with a steady horizon on a small touch screen.
 		if aim < (0.53 if distance < 1.45 else 0.78): continue
@@ -298,6 +440,10 @@ func get_target(origin: Vector3, forward: Vector3) -> String:
 	return picked
 
 func act(id: String) -> void:
+	if snow_caps.has(id):
+		snow_caps[id].hide()
+	if covers.has(id):
+		covers[id].hide()
 	match id:
 		"gate":
 			_gate_open = not _gate_open
@@ -314,13 +460,23 @@ func act(id: String) -> void:
 				_dog_tween.tween_property(dog,"position",Vector3(5.75,.02,3.42),.47)
 				_dog_tween.tween_property(dog,"rotation:y",.88,.47)
 		"trap":
-			if lid and not _lid_open:
-				_lid_open = true
+			if _day == 4:
+				if _lid_tween: _lid_tween.kill()
 				_lid_tween = create_tween().set_trans(Tween.TRANS_SINE)
-				_lid_tween.tween_property(lid,"rotation:x",deg_to_rad(-79),.55)
+				_lid_tween.tween_property(padlock,"position:x",.15,.14)
+				_lid_tween.tween_property(padlock,"position:x",.115,.18)
+				return
+			if _day != 5 or _lift_count >= 3: return
+			lift_details[_lift_count].show()
+			_lift_count += 1
+			if _lift_count <= inner_lids.size():
+				inner_lids[_lift_count-1].show()
+			var opening: Node3D = lid if _lift_count == 1 else inner_lids[_lift_count-2]
+			_lid_tween = create_tween().set_trans(Tween.TRANS_SINE)
+			_lid_tween.tween_property(opening,"rotation:x",deg_to_rad(-81),.55)
 
 func _process(delta: float) -> void:
-	if _day >= 2 and drizzle:
+	if _day == 2 and drizzle:
 		var eye := get_viewport().get_camera_3d()
 		if eye:
 			drizzle.global_position = eye.global_position + Vector3.UP*2.35

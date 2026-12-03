@@ -24,7 +24,21 @@ var dog_at_latch := false
 var mystery := 0
 var inspected_wire := false
 var pole_filed := false
-var hatch_open := false
+var hatch_depth := 0
+var pole_history := -1
+var _pole_last := -1
+var notes: Array = []
+var note_index := 0
+var map_index := 0
+var access_cleared := {}
+var weekly_reads := 0
+var weekly_estimates := 0
+var weekly_pay := 0.0
+
+var assignment: Dictionary:
+	get: return Book.data.days[day - 1]
+var district: Dictionary:
+	get: return Book.data.districts[int(assignment.district)]
 var billing := 0
 var previous_best := -1
 var checkpoint := {}
@@ -77,7 +91,7 @@ func _ready() -> void:
 	meter.closed.connect(_leave_meter)
 	meter.filed.connect(_file_read)
 	meter.sound_requested.connect(_meter_sound)
-	player.step.connect(func(): audio.play("step"))
+	player.step.connect(func(): audio.play_footstep(town.footing_at(player.global_position)))
 	_load_prefs()
 	_load_checkpoint()
 	_set_mode("title")
@@ -88,8 +102,11 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "route":
-		_command("pause", null)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if mode == "route":
+			_command("pause", null)
+		elif mode in ["meter", "book", "map", "watch", "notes"]:
+			_save_checkpoint()
 
 
 func _load_prefs() -> void:
@@ -126,13 +143,34 @@ func _load_checkpoint() -> void:
 	if not FileAccess.file_exists(SAVE):
 		return
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if saved is Dictionary and int(saved.get("version", 0)) == 1:
+	if saved is Dictionary and int(saved.get("version", 0)) in [1, 2]:
 		checkpoint = saved
 
 
+func _snapshot(ended: bool) -> Dictionary:
+	var where := pause_from if mode == "pause" else mode
+	var snapshot := {"version":2, "day":day, "dog_trust":dog_trust, "mystery":mystery,
+		"billing":billing, "previous_best":previous_best, "ended":ended, "notes":notes.duplicate(true),
+		"pole_history":pole_history, "weekly_reads":weekly_reads, "weekly_estimates":weekly_estimates,
+		"weekly_pay":weekly_pay, "where":"depot"}
+	if where == "depot" or ended:
+		return snapshot
+	snapshot.where = "report" if where == "report" else "route"
+	var entries := {}
+	for stop: Dictionary in stops:
+		if stop.result != "":
+			entries[stop.id] = {"result":stop.result, "entered":stop.get("entered",0)}
+	snapshot.field = {"entries":entries, "stop_index":stop_index, "minutes":minutes,
+		"finish":finish_minute, "fed":fed, "gate_open":gate_open, "dog_at_latch":dog_at_latch,
+		"inspected_wire":inspected_wire, "pole_filed":pole_filed, "hatch_depth":hatch_depth,
+		"frozen":frozen, "access":access_cleared.duplicate(), "pole_last":_pole_last,
+		"position":[player.position.x,player.position.y,player.position.z],
+		"yaw":player.rotation.y, "pitch":player.eye.rotation.x}
+	return snapshot
+
+
 func _save_checkpoint(ended: bool = false) -> void:
-	var snapshot := {"version":1, "day":day, "dog_trust":dog_trust, "mystery":mystery,
-		"billing":billing, "previous_best":previous_best, "ended":ended}
+	var snapshot := _snapshot(ended)
 	var file := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(snapshot))
@@ -141,16 +179,76 @@ func _save_checkpoint(ended: bool = false) -> void:
 			checkpoint = snapshot
 
 
-func _morning() -> void:
+func _continue_shift() -> void:
+	var saved := checkpoint
+	day = clampi(int(saved.get("day",1)), 1, Book.data.days.size())
+	dog_trust = int(saved.get("dog_trust",15))
+	billing = int(saved.get("billing",0))
+	mystery = int(saved.get("mystery",0))
+	previous_best = int(saved.get("previous_best",-1)) if int(saved.get("version",1)) >= 2 else -1
+	pole_history = int(saved.get("pole_history",-1))
+	notes = saved.get("notes",[]).duplicate(true)
+	weekly_reads = int(saved.get("weekly_reads",0))
+	weekly_estimates = int(saved.get("weekly_estimates",0))
+	weekly_pay = float(saved.get("weekly_pay",0))
+	_morning(false)
+	if saved.get("where","depot") == "depot" or not saved.has("field"):
+		return
+	var field: Dictionary = saved.field
+	_depart(false)
+	_pole_last = int(field.get("pole_last",_pole_last))
+	pole_filed = field.get("pole_filed",false)
+	if pole_filed or field.entries.has("pole"):
+		_add_pole()
+	var pole_index := _stop_for("pole")
+	if pole_index >= 0:
+		stops[pole_index].last = _pole_last
+	if day == 5 and int(field.hatch_depth) == assignment.hatch.size():
+		_add_next_account()
+	for stop: Dictionary in stops:
+		if field.entries.has(stop.id):
+			stop.merge(field.entries[stop.id], true)
+	stop_index = clampi(int(field.stop_index),0,stops.size()-1)
+	minutes = float(field.minutes)
+	finish_minute = int(field.finish)
+	frozen = field.frozen
+	fed = field.fed
+	gate_open = field.gate_open
+	dog_at_latch = field.dog_at_latch
+	inspected_wire = field.inspected_wire
+	hatch_depth = int(field.hatch_depth)
+	access_cleared = field.access.duplicate()
+	for id: String in access_cleared: town.act(id)
+	if gate_open: town.act("gate")
+	for lift in hatch_depth:
+		if day >= 4: town.act("trap")
+	var pos: Array = field.position
+	player.place(Transform3D(Basis.from_euler(Vector3(float(field.pitch),float(field.yaw),0)),
+		Vector3(float(pos[0]),float(pos[1]),float(pos[2]))))
+	_set_mode("report" if saved.where == "report" else "route")
+	if mode == "route": _say("Handheld restored. Your filed entries are in the book.")
+
+
+func _morning(save := true) -> void:
 	stops.clear()
-	for source: Dictionary in Book.data.stops:
+	var first_day := 1
+	for entry: Dictionary in Book.data.days:
+		if int(entry.district) == int(assignment.district): break
+		first_day += 1
+	var elapsed := day - first_day
+	for source: Dictionary in district.stops:
 		var stop := source.duplicate(true)
-		stop.value = float(stop["values"][day - 1])
-		if day == 2 and stop.kind != "vacant":
-			stop.last = floori(float(stop["values"][0]))
+		if elapsed > 0:
+			stop.last = Instrument.register_value(stop.value, int(stop.get("digits",4)))
+			stop.usage = float(stop.usage) * elapsed
+			stop.value = float(stop.value) + float(stop.usage)
 		stop.result = ""
 		stops.append(stop)
+	_pole_last = pole_history if pole_history >= 0 else int(assignment.pole.get("last",-1))
+	if day >= 3 and pole_history >= 0:
+		_add_pole()
 	stop_index = 0
+	map_index = int(assignment.district)
 	minutes = 480.0
 	finish_minute = -1
 	frozen = false
@@ -158,37 +256,60 @@ func _morning() -> void:
 	gate_open = false
 	dog_at_latch = false
 	pole_filed = false
-	hatch_open = false
+	hatch_depth = 0
 	inspected_wire = false
+	access_cleared.clear()
 	message = ""
 	_zone = ""
 	_last_light = -1.0
-	_save_checkpoint()
 	_set_mode("depot")
+	if save: _save_checkpoint()
 
 
-func _depart() -> void:
-	town.set_day(day)
+func _pole_data() -> Dictionary:
+	return {"id":"pole", "address":"1117 OAK · POLE", "kind":"dial", "serial":"00037-17",
+		"side":"POLE", "code":assignment.pole.code, "value":float(assignment.pole.value),
+		"usage":float(assignment.pole.usage), "last":_pole_last, "result":"",
+		"supplemental":true}
+
+
+func _add_pole() -> void:
+	if _stop_for("pole") >= 0 or assignment.pole.is_empty(): return
+	var stop := _pole_data()
+	if assignment.pole.has("stamp"):
+		stop.result = "read"
+		stop.entered = floori(stop.value)
+	stops.append(stop)
+
+
+func _add_next_account() -> void:
+	if _stop_for("below") < 0:
+		stops.append({"id":"below", "address":"1117 OAK", "side":"BELOW", "serial":"—",
+			"code":"NEXT REGISTER", "kind":"unlisted", "last":-1, "result":"unassigned", "supplemental":true})
+	stop_index = _stop_for("below")
+
+
+func _depart(save := true) -> void:
+	town.set_day(day, district.id)
 	if dog_trust >= 40:
 		town.act("befriended")
 	player.place(town.spawn_transform())
 	_set_mode("route")
-	if day == 1:
-		_say("1203 Elm first. Look for the glass meter beside the porch.", 8.5)
-	else:
-		_say("Same book, new readings. Take the stops in any order.", 6.0)
-	_log("day_start")
+	_say(assignment.dispatch, 8.5)
+	if save:
+		_log("day_start")
+		_save_checkpoint()
 
 
 func _set_mode(next: String) -> void:
 	var previous := mode
 	mode = next
-	var in_world := mode in ["route","meter","pause","map","book","watch"]
+	var in_world := mode in ["route","meter","pause","map","book","watch","notes"]
 	screen.visible = in_world
 	world.render_target_update_mode = SubViewport.UPDATE_ALWAYS if mode == "route" else SubViewport.UPDATE_ONCE
 	player.set_walking(mode == "route")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "route" and not OS.has_feature("mobile") and not settings.touch else Input.MOUSE_MODE_VISIBLE
-	audio.outdoors(mode in ["route","meter","map","book","watch"], mode != "route")
+	audio.outdoors(mode in ["route","meter","map","book","watch","notes"], mode != "route")
 	meter.visible = mode == "meter"
 	ui.render(mode, _view())
 	target_label = ""
@@ -230,7 +351,13 @@ func _view() -> Dictionary:
 	var best := previous_best
 	if finish_minute >= 0 and (best < 0 or finish_minute < best):
 		best = finish_minute
-	return {"day":day, "has_save":not checkpoint.is_empty() and not checkpoint.get("ended",false),
+	var map_district: Dictionary = Book.data.districts[map_index]
+	var map_data: Dictionary = town.paper_map(map_district.id) if mode == "map" else {}
+	return {"day":day, "days":Book.data.days.size(), "assignment":assignment, "district":district,
+		"map_district":map_district, "map_data":map_data, "map_index":map_index,
+		"total":district.stops.size(), "notes":notes, "note_index":note_index,
+		"weekly_reads":weekly_reads, "weekly_estimates":weekly_estimates, "weekly_pay":weekly_pay,
+		"third_lift":day == 5 and hatch_depth == 3, "ending":Book.data.endings[clampi(mystery,0,Book.data.endings.size()-1)], "has_save":not checkpoint.is_empty() and not checkpoint.get("ended",false),
 		"complete":finish_minute >= 0, "stop_index":stop_index, "stops":stops,
 		"finish":_format_time(finish_minute), "time":_format_time(int(minutes)),
 		"pay":"$%.2f" % (56.40 - billing * 2.0), "reads":reads, "estimates":estimates,
@@ -256,14 +383,14 @@ func _command(action: String, value: Variant = null) -> void:
 			mystery = 0
 			billing = 0
 			previous_best = -1
+			pole_history = -1
+			weekly_reads = 0
+			weekly_estimates = 0
+			weekly_pay = 0
+			notes.clear()
 			_morning()
 		"continue":
-			day = clampi(int(checkpoint.get("day",1)), 1, 2)
-			dog_trust = int(checkpoint.get("dog_trust",15))
-			billing = int(checkpoint.get("billing",0))
-			previous_best = int(checkpoint.get("previous_best",-1))
-			mystery = int(checkpoint.get("mystery",0))
-			_morning()
+			_continue_shift()
 		"depart":
 			if mode == "depot":
 				_depart()
@@ -277,6 +404,7 @@ func _command(action: String, value: Variant = null) -> void:
 		"pause":
 			if mode == "route" or mode == "depot":
 				pause_from = mode
+				_save_checkpoint()
 				_set_mode("pause")
 		"settings":
 			settings_from = mode
@@ -289,15 +417,31 @@ func _command(action: String, value: Variant = null) -> void:
 			elif mode in ["route","book","map","watch"]:
 				audio.play("paper" if action == "map" else "key")
 				if action == "map":
+					map_index = int(assignment.district)
 					_log("map_open")
 				_set_mode(action)
+		"notes":
+			if mode == "book":
+				note_index = maxi(0,notes.size()-1)
+				audio.play("paper")
+				_set_mode("notes")
+		"prev_page","next_page":
+			var step := 1 if action == "next_page" else -1
+			if mode == "map":
+				map_index = posmod(map_index + step, Book.data.districts.size())
+			elif mode == "notes" and not notes.is_empty():
+				note_index = clampi(note_index + step,0,notes.size()-1)
+			else:
+				return
+			audio.play("paper")
+			ui.render(mode, _view())
 		"prev_stop","next_stop":
 			if mode == "book":
 				stop_index = posmod(stop_index + (1 if action == "next_stop" else -1), stops.size())
 				audio.play("key")
 				ui.render(mode, _view())
 		"estimate":
-			if mode == "book" and stops[stop_index].result == "" and not frozen:
+			if mode == "book" and stops[stop_index].result == "" and not frozen and not stops[stop_index].get("supplemental",false):
 				var address: String = stops[stop_index].address
 				_log("estimate", {"address":address})
 				stops[stop_index].result = "estimate"
@@ -320,6 +464,8 @@ func _back() -> void:
 			_command("pause")
 		"meter":
 			_leave_meter()
+		"notes":
+			_set_mode("book")
 		"book","map","watch":
 			_set_mode("route")
 		"settings":
@@ -351,9 +497,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				_command("watch")
 			KEY_LEFT, KEY_UP:
-				_command("prev_stop")
+				_command("prev_page" if mode in ["map","notes"] else "prev_stop")
 			KEY_RIGHT, KEY_DOWN:
-				_command("next_stop")
+				_command("next_page" if mode in ["map","notes"] else "next_stop")
 
 
 func _physics_process(delta: float) -> void:
@@ -398,6 +544,13 @@ func _stop_for(id: String) -> int:
 	return -1
 
 
+func _access(stop: Dictionary) -> String:
+	if access_cleared.has(stop.id): return ""
+	if stop.has("access"): return stop.access
+	if day == 4 and stop.kind == "dial": return "snow"
+	return ""
+
+
 func _prompt(id: String) -> String:
 	var index := _stop_for(id)
 	if index >= 0:
@@ -405,6 +558,11 @@ func _prompt(id: String) -> String:
 			return "No reads after dark"
 		if stops[index].result == "read":
 			return "Check filed reading"
+		match _access(stops[index]):
+			"knock": return "Knock at door"
+			"brush": return "Part the branches"
+			"cover": return "Lift meter cover"
+			"snow": return "Wipe off snow"
 		return "Read meter · " + str(stops[index].address).capitalize()
 	match id:
 		"car": return "Dock handheld" if finish_minute >= 0 else "Check route book"
@@ -414,24 +572,42 @@ func _prompt(id: String) -> String:
 			return "Close gate" if gate_open else "Lift gate latch"
 		"dog": return "Greet Biscuit" if fed else "Give Biscuit a biscuit"
 		"gap":
-			if day == 1: return "Inspect service drop"
-			if pole_filed: return "Inspect pole meter"
-			return "Read pole meter" if not frozen else "Inspect service drop"
+			if not inspected_wire or day == 1: return assignment.gap.prompt
+			if pole_filed or frozen: return "Inspect pole meter"
+			if assignment.pole.has("stamp"): return "Verify 05:12 read"
+			return "Read pole meter"
 		"trap":
-			if day == 2 and pole_filed: return "Look underneath" if hatch_open else "Lift hatch"
+			if assignment.hatch.is_empty() or not pole_filed: return ""
+			if hatch_depth < assignment.hatch.size(): return assignment.hatch[hatch_depth].prompt
+			return "Inspect hatch"
 	return ""
 
 
 func _interact() -> void:
 	var id: String = town.get_target(player.eye.global_position, -player.eye.global_basis.z)
-	if _prompt(id).is_empty():
-		return
+	_act_on(id)
+
+
+func _act_on(id: String) -> void:
+	if id == "" or _prompt(id).is_empty(): return
 	var idx := _stop_for(id)
 	if idx >= 0:
 		if frozen:
-			_say("No reads after dark. The wagon is on Elm.")
+			_say("No reads after dark. The wagon is marked on your district map.")
 		elif stops[idx].result == "read":
-			_say("%s · %04d already filed." % [stops[idx].address, int(stops[idx].entered)])
+			_say("%s · %s already filed." % [stops[idx].address,str(int(stops[idx].entered)).pad_zeros(int(stops[idx].get("digits",4)))])
+		elif _access(stops[idx]) != "":
+			var stop: Dictionary = stops[idx]
+			var access := _access(stop)
+			access_cleared[id] = true
+			town.act(id)
+			audio.play("gate" if access in ["knock","cover"] else "paper")
+			var fallback: String = {"knock":"The resident answers and lets you read the meter.",
+				"brush":"The branches bend back. You can reach the glass.",
+				"cover":"The cover comes up. The meter face is clear.",
+				"snow":"Your sleeve leaves a clear circle on the glass."}[access]
+			_say(stop.get("access_note", fallback), 6.5)
+			_save_checkpoint()
 		else:
 			_open_meter(id, stops[idx])
 		return
@@ -441,6 +617,7 @@ func _interact() -> void:
 				audio.play("print")
 				_log("day_end", {"finish":finish_minute,"estimates":_view().estimates})
 				_set_mode("report")
+				_save_checkpoint()
 			else:
 				_set_mode("book")
 		"gate":
@@ -455,27 +632,48 @@ func _interact() -> void:
 			gate_open = not gate_open
 			town.act("gate")
 			audio.play("gate")
+			_save_checkpoint()
 		"dog":
 			_feed_dog()
 		"gap":
-			if day == 1 or frozen:
+			if not inspected_wire or day == 1:
 				inspected_wire = true
 				mystery = maxi(mystery, 1)
+				_observe("drop", "1117 Oak · service drop", assignment.gap.note)
 				_log("wire_seen")
-				_say("The service drop disappears into the sumac. There's no roof here to catch it.", 8.0)
-			elif pole_filed:
-				_say("The aluminum disc keeps turning. A length of conduit disappears into the ground.", 7.0)
+				if assignment.pole.has("stamp"): _add_pole()
+				_save_checkpoint()
+			elif frozen or pole_filed:
+				_say(assignment.pole.note if pole_filed else assignment.gap.note, 8.0)
 			else:
-				_open_meter("pole", {"address":"1117 OAK · POLE", "kind":"dial", "serial":"00037-17",
-					"value":38.4, "usage":16.0, "last":-1})
+				_open_meter("pole",_pole_data())
 		"trap":
-			if not hatch_open:
-				hatch_open = true
-				town.act("trap")
+			if hatch_depth < assignment.hatch.size():
+				var beat: Dictionary = assignment.hatch[hatch_depth]
+				hatch_depth += 1
+				if day >= 4: town.act("trap")
 				audio.play("gate")
-				mystery = 3
-				_log("hatch_lift")
-			_say("Dry floor joists. Porcelain wiring. Above them, just the open November sky.", 9.0)
+				_observe("hatch_%d" % hatch_depth, "1117 Oak · hatch", beat.note)
+				if day < 5 or hatch_depth == assignment.hatch.size():
+					mystery = maxi(mystery,day)
+				if day == 5 and hatch_depth == assignment.hatch.size():
+					_add_next_account()
+				_log("hatch_lift", {"depth":hatch_depth})
+				_save_checkpoint()
+			else:
+				_say(assignment.hatch.back().note, 8.0)
+
+
+func _remember(key: String, location: String, words: String) -> void:
+	var id := "%d/%s" % [day,key]
+	for entry: Dictionary in notes:
+		if entry.id == id: return
+	notes.append({"id":id, "day":day, "location":location, "text":words})
+
+
+func _observe(key: String, location: String, words: String) -> void:
+	_remember(key,location,words)
+	_say(words, 10.5)
 
 
 func _feed_dog() -> void:
@@ -486,6 +684,7 @@ func _feed_dog() -> void:
 	dog_trust += 25
 	fed = true
 	town.act("dog")
+	_save_checkpoint()
 	_log("dog_event", {"trust":dog_trust})
 	_say("He takes the biscuit and steps aside. The latch is clear." if day == 1 else "He knew your footsteps before you reached the gate.")
 
@@ -515,62 +714,80 @@ func _file_read(entered: int, confirmed: bool) -> void:
 	if mode != "meter":
 		return
 	var idx := _stop_for(read_id)
-	var actual := 38 if idx < 0 else floori(float(stops[idx].value))
+	var entry: Dictionary = _pole_data() if read_id == "pole" else stops[idx]
+	var digits := int(entry.get("digits",4))
+	var actual := Instrument.register_value(entry.value, digits)
 	_log("meter_read", {"meter":read_id,"entered":entered,"actual":actual,"confirmed":confirmed,
 		"seconds":snappedf((Time.get_ticks_msec() - read_started) / 1000.0, 0.01)})
 	if read_id == "pole":
+		_add_pole()
+		var pole: Dictionary = stops[_stop_for("pole")]
 		pole_filed = true
-		stops.append({"id":"pole","address":"1117 OAK · POLE","serial":"00037-17","side":"POLE",
-			"code":"NO ACCOUNT","kind":"dial","last":-1,"value":38.4,"entered":entered,
-			"result":"read","supplemental":true})
-		mystery = maxi(mystery, 2)
+		pole.entered = entered
+		pole.result = "read"
+		pole_history = entered
+		mystery = maxi(mystery,2)
 		_set_mode("route")
-		_say("Supplement 37 filed. The conduit runs from the post to a hatch in the weeds.", 8.0)
+		_observe("pole","1117 Oak · supplement 37",assignment.pole.note)
+		_save_checkpoint()
 	elif idx >= 0:
 		stops[idx].result = "read"
 		stops[idx].entered = entered
-		_after_stop(idx, "%s · %04d filed." % [str(stops[idx].address).capitalize(), entered])
+		var notice := "%s · %s filed." % [str(stops[idx].address).capitalize(),str(entered).pad_zeros(digits)]
+		if assignment.field_notes.has(read_id):
+			notice = assignment.field_notes[read_id]
+			_remember(read_id,stops[idx].address,notice)
+		_after_stop(idx,notice)
 
 
 func _after_stop(idx: int, notice: String) -> void:
 	for offset in range(1, stops.size() + 1):
 		var probe := (idx + offset) % stops.size()
-		if stops[probe].result == "":
+		if stops[probe].result == "" and not stops[probe].get("supplemental",false):
 			stop_index = probe
 			_set_mode("route")
-			if stops[probe].kind == "vacant":
-				_say(notice + "  1117 Oak is vacant. Open Book to enter an estimate.", 8.0)
-			else:
-				_say(notice + "  Next in book: %s." % str(stops[probe].address).capitalize(), 6.0)
+			_say(notice, 8.0)
+			_save_checkpoint()
 			return
 	if finish_minute < 0:
 		finish_minute = int(minutes)
 		_log("book_complete", {"finish":finish_minute})
 	_set_mode("route")
-	_say("Done at %s. The afternoon is yours. Dock at the wagon on Elm when ready." % _format_time(finish_minute), 11.0)
+	_say(notice + "  Book complete. Dock at the wagon when you're ready.", 11.0)
+	_save_checkpoint()
 
 
 func _sunset() -> void:
 	frozen = true
 	for stop: Dictionary in stops:
-		if stop.result == "":
+		if stop.result == "" and not stop.get("supplemental",false):
 			stop.result = "estimate"
 	if finish_minute < 0:
 		finish_minute = SUNSET
-	_say("NO READS AFTER DARK · Remaining stops estimated. Dock at the wagon on Elm.", 12.0)
+	_say("NO READS AFTER DARK · Remaining stops estimated. Dock at the wagon marked on your sheet.", 12.0)
+	_save_checkpoint()
 
 
 func _next_morning() -> void:
 	if previous_best < 0 or finish_minute < previous_best:
 		previous_best = finish_minute
-	if day == 2:
+	var totals := _view()
+	weekly_reads += int(totals.reads)
+	weekly_estimates += int(totals.estimates)
+	weekly_pay += 56.40 - billing * 2.0
+	if day == Book.data.days.size():
 		_save_checkpoint(true)
 		_set_mode("end")
 		return
 	billing = 0
 	for stop: Dictionary in stops:
-		if not stop.get("supplemental", false) and stop.result == "read" and int(stop.entered) != floori(float(stop.value)):
+		if stop.get("supplemental", false) or stop.result != "read":
+			continue
+		var correct := Instrument.register_value(stop.value, int(stop.get("digits",4)))
+		if int(stop.entered) != correct:
 			billing += 1
+	if assignment.pole.has("stamp") and not pole_filed and pole_history >= 0:
+		pole_history = floori(float(assignment.pole.value))
 	day += 1
 	_morning()
 

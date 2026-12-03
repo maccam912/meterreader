@@ -1,14 +1,17 @@
 extends Node
 
+const PAVEMENT_STEPS := ["step", "step_pavement_b", "step_pavement_c"]
+const YARD_STEPS := ["step_yard_a", "step_yard_b", "step_yard_c"]
+
 var _ambience := AudioStreamPlayer.new()
 var _cues: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
-var _step_side := false
+var _last_step := -1
 
 
 func _ready() -> void:
-	for cue in ["street", "step", "save", "key", "gate", "dog", "paper", "print"]:
+	for cue in ["street", "save", "key", "gate", "dog", "paper", "print"] + PAVEMENT_STEPS + YARD_STEPS:
 		var path := "res://assets/audio/%s.ogg" % cue
 		if ResourceLoader.exists(path):
 			_cues[cue] = load(path)
@@ -37,10 +40,16 @@ func play(cue: String) -> void:
 		get_tree().create_timer(0.30).timeout.connect(_chirp)
 		return
 	if cue == "step":
-		_step_side = not _step_side
-		_one("step", -11.0, (1.06 if _step_side else 0.95) + randf_range(-0.06, 0.06))
+		play_footstep("pavement")
 	else:
 		_one(cue, -12.0 if cue == "key" else -6.0, 1.0)
+
+
+func play_footstep(surface: String) -> void:
+	var in_yard := surface == "yard"
+	var takes := YARD_STEPS if in_yard else PAVEMENT_STEPS
+	_last_step = (_last_step + randi_range(1, takes.size() - 1)) % takes.size()
+	_one(takes[_last_step], -12.5 if in_yard else -11.0, randf_range(0.98, 1.02))
 
 
 func _chirp() -> void:
