@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Exercise the field, handheld and dock with the same serializable save data as a player.
+# Exercise the field, handheld and end-of-shift printout with the same serializable save data as a player.
 class TestShift extends "res://scripts/main.gd":
 	func _save_checkpoint(ended: bool = false) -> void:
 		checkpoint = _snapshot(ended)
@@ -77,7 +77,7 @@ func file_read(number: int, width: int, confirmation := false) -> void:
 	if confirmation:
 		instrument_key(KEY_ENTER)
 	shift.meter._process(0.5)
-	check(shift.mode == "route", "filed %s with %d digits" % [shift.read_id, width])
+	check(shift.mode in ["route", "report"], "filed %s with %d digits" % [shift.read_id, width])
 
 
 func check_paid_stops() -> void:
@@ -99,32 +99,72 @@ func check_paid_stops() -> void:
 		var actual := floori(source.value + source.usage * days_since)
 		check(floori(stop.value) == actual, "return reading for " + source.address)
 		if stop.has("access") or (shift.day == 4 and stop.kind == "dial"):
+			var is_brush: bool = stop.get("access", "") == "brush"
 			var covers: Dictionary = shift.town.covers if stop.has("access") else shift.town.snow_caps
+			if is_brush:
+				covers = shift.town.brush
 			var obstruction: Node3D = covers.get(source.id)
 			check(is_instance_valid(obstruction) and obstruction.visible, "visible obstruction at " + source.address)
 			shift._command("interact")
+			if stop.get("access", "") == "knock":
+				check(not shift.access_cleared.has(source.id), "locked cupboard directs the reader to the house door")
+				var door: Node3D = shift.town.knock_doors[source.id]
+				inspect("door_" + str(source.id), door.global_position, door.global_basis.z.normalized())
+				aim(source.id, marker.global_position, marker.global_basis.z.normalized())
 			check(shift.mode == "route" and shift.access_cleared.has(source.id), "access action for " + source.address)
-			check(is_instance_valid(obstruction) and not obstruction.visible, "meter glass uncovered at " + source.address)
+			if is_brush and is_instance_valid(obstruction):
+				var plant := obstruction as MeshInstance3D
+				var parted := plant.find_blend_shape_by_name("Parted")
+				var tween: Tween = shift.town._access_tweens[source.id]
+				check(plant.visible and is_zero_approx(plant.get_blend_shape_value(parted)), "branches start at the glass")
+				tween.custom_step(.25)
+				var bend := plant.get_blend_shape_value(parted)
+				check(bend > 0 and bend < 1, "branches bend over time at " + source.address)
+				tween.custom_step(1.0)
+				check(plant.visible and is_equal_approx(plant.get_blend_shape_value(parted), 1), "parted branches stay visible")
+			elif stop.has("access") and is_instance_valid(obstruction):
+				var tween: Tween = shift.town._access_tweens[source.id]
+				tween.custom_step(.23)
+				check(absf(obstruction.rotation.x) > .05 and absf(obstruction.rotation.x) < PI/2, "cover swings on its hinge")
+				tween.custom_step(.40)
+				check(obstruction.visible and absf(obstruction.rotation.x) > PI/2, "cover stays raised at " + source.address)
+			else:
+				var tween: Tween = shift.town._access_tweens[source.id]
+				tween.custom_step(.15)
+				check(obstruction.visible and obstruction.get("blend_shapes/Swept") > 0, "snow sweeps off " + source.address)
+				tween.custom_step(.26)
+				var falling: float = obstruction.get("blend_shapes/Settled")
+				check(falling > 0 and falling < 1, "loose snow falls from the glass")
+				tween.custom_step(.6)
+				check(obstruction.visible and is_equal_approx(obstruction.get("blend_shapes/Settled"), 1), "snow stays at the foot of the meter")
 		shift._command("interact")
 		if not check(shift.mode == "meter" and shift.read_id == source.id, "open the meter at " + source.address):
 			continue
 		if index == 0:
-			var begin := shift.minutes
-			shift._physics_process(4.0)
-			check(shift.minutes == begin + 2.0, "reading time counts as fieldwork")
+			shift._physics_process(86400.0)
+			check(shift.mode == "meter" and stop.result == "", "take unlimited time over a meter")
 		# Two distinct days get an in-range misread. Billing must charge each once.
 		var entered := actual + int(index == 0 and shift.day in [1, 4])
 		file_read(entered, int(stop.get("digits", 4)))
 		check(stop.get("entered", -1) == entered and stop.result == "read", "persist entry for " + source.address)
+		if shift.day == 1 and source.id == "meter_1215_elm":
+			check(shift.stops[shift.stop_index].address == "1123 OAK", "finishing west Elm selects west Oak")
 		if shift.day == 2 and index == 4:
 			var at: Vector3 = shift.player.position
-			var when := shift.minutes
 			shift._command("pause")
 			fresh_shift(shift.checkpoint)
 			check(shift.day == 2 and shift.mode == "route" and shift._view().reads == 5, "resume an actual half-finished sheet")
-			check(shift.player.position.distance_to(at) < 0.001 and is_equal_approx(shift.minutes, when), "restore walk position and clock")
-			check(shift.access_cleared.has("meter_206_mill") and not shift.town.covers.meter_206_mill.visible, "restore a cleared meter cover")
-	check(shift.finish_minute >= 0 and shift._view().reads == 10 and shift._view().estimates == 0, "ten reads finish a sheet independently of the supplement")
+			check(shift.player.position.distance_to(at) < 0.001, "restore walk position")
+			check(shift.access_cleared.has("meter_206_mill") and absf(shift.town.covers.meter_206_mill.rotation.x) > PI/2, "restore a cleared meter cover")
+		if shift.day == 1 and stop.get("access", "") == "brush":
+			fresh_shift(shift.checkpoint)
+			var reloaded: MeshInstance3D = shift.town.brush[source.id]
+			check(reloaded.visible and is_equal_approx(reloaded.get_blend_shape_value(0), 1), "resume with branches already parted")
+		if shift.day == 4 and source.id == "meter_214_mill":
+			fresh_shift(shift.checkpoint)
+			var snow: MeshInstance3D = shift.town.snow_caps[source.id]
+			check(snow.visible and is_equal_approx(snow.get("blend_shapes/Settled"), 1), "restore displaced snow on the ground")
+	check(shift.mode == "report" and shift._view().reads == 10 and shift._view().estimates == 0, "tenth paid read prints the shift report in the field")
 
 
 func check_evidence() -> void:
@@ -132,6 +172,13 @@ func check_evidence() -> void:
 	var post: Vector3 = shift.town.POLE + (Vector3.UP * 0.72 if day == 1 else Vector3.ZERO)
 	inspect("gap", post, Vector3.RIGHT)
 	check(shift.inspected_wire, "inspect the 1117 service drop")
+	if day == 2:
+		var plant: MeshInstance3D = shift.town.brush.service_drop
+		var motion: Tween = shift.town._access_tweens.service_drop
+		motion.custom_step(.28)
+		check(plant.get("blend_shapes/Parted") > 0 and plant.get("blend_shapes/Parted") < 1, "wet sumac bends away from the unlisted post")
+		fresh_shift(shift.checkpoint)
+		check(is_equal_approx(shift.town.brush.service_drop.get("blend_shapes/Parted"), 1), "restored post stays parted")
 	check(shift.town.register.visible == (day >= 2) and shift.town.lid.visible == (day >= 3), "the post and hatch appear on the right day")
 	check(shift.town.treads.visible == (day == 4) and shift.town.padlock.visible == (day in [3, 4]), "snow trail and locked hatch follow the dispatch")
 	var notes_before := shift.notes.size()
@@ -146,17 +193,23 @@ func check_evidence() -> void:
 	if not check(shift.mode == "meter" and shift.read_id == "pole", "read the unlisted service in person"):
 		return
 	file_read(floori(shift.assignment.pole.value), 4, day in [2, 5])
-	check(shift.pole_filed and shift._view().reads == 10 and shift.stops.size() == 11, "one supplemental entry outside paid totals")
+	check(shift.pole_filed and shift._view().reads == 0 and shift.stops.size() == 11, "one supplemental entry outside paid totals")
 	for i in shift.assignment.hatch.size():
 		inspect("trap", shift.town.HATCH, Vector3.RIGHT)
 		check(shift.hatch_depth == i + 1, "day %d hatch stage %d" % [day, i + 1])
 		if day == 4:
 			check(shift.town.padlock.visible and shift.town._lift_count == 0 and not shift.town.lift_details[0].visible, "Thursday's loose lock leaves the hatch closed")
+		if day in [3,4]:
+			var resting: float = shift.town.padlock.rotation.z
+			shift.town._lid_tween.custom_step(.1)
+			check(absf(shift.town.padlock.rotation.z - resting) > .08, "padlock moves around its shackle")
+			shift.town._lid_tween.custom_step(.6)
+			check(is_equal_approx(shift.town.padlock.rotation.z, resting), "padlock settles back")
 		if day == 5:
 			check(shift.town.lift_details[i].visible, "new crawlspace geometry visible after lifting")
 		if day == 5 and i == 1:
 			fresh_shift(shift.checkpoint)
-			check(shift.hatch_depth == 2 and shift.pole_filed and shift._view().complete, "restore two lifts and a finished sheet")
+			check(shift.hatch_depth == 2 and shift.pole_filed and shift.mode == "route", "restore two lifts during the shift")
 	if day == 5:
 		check(shift._view().third_lift and "38 OF 36" in shift.notes.back().text, "final physical lift reveals the impossible entry")
 		check(shift.stops.size() == 12 and shift.stops[shift.stop_index].id == "below", "handheld scrolls to the new account")
@@ -165,17 +218,20 @@ func check_evidence() -> void:
 		shift._command("estimate")
 		var final_entry: Dictionary = shift.stops[shift.stop_index]
 		check(shift.mode == "book" and final_entry.id == "below" and final_entry.result == "unassigned", "restored entry 38 cannot be estimated")
-		check(shift._view().reads == 10 and shift._view().estimates == 0, "unassigned account stays out of paid totals")
+		check(shift._view().reads == 0 and shift._view().estimates == 0, "unassigned account stays out of paid totals")
 		shift._command("back")
 
 
-func dock() -> void:
-	if park():
-		shift._command("interact")
-	check(shift.mode == "report", "use this district's wagon to print the sheet")
-
-
 func run_book() -> void:
+	# Come off the opposite end of Elm by choosing entries out of book order.
+	fresh_shift()
+	shift._command("depart")
+	for id: String in ["meter_1215_elm","meter_elm","meter_1213_elm","meter_dog","meter_1211_elm"]:
+		shift._command("book")
+		while shift.stops[shift.stop_index].id != id:
+			shift._command("next_stop")
+		shift._command("estimate")
+	check(shift.stops[shift.stop_index].address == "1115 OAK", "east Elm selects the nearby Oak account")
 	fresh_shift()
 	var expected_districts := ["ashby", "mill", "spur", "mill", "ashby"]
 	for number in range(1, 6):
@@ -199,9 +255,8 @@ func run_book() -> void:
 			inspect("gate", latch, Vector3.BACK)
 			inspect("gate", latch, Vector3.BACK)
 			check(shift.fed and shift.gate_open, "feed the dog and open its physical gate")
-		check_paid_stops()
 		check_evidence()
-		dock()
+		check_paid_stops()
 		if number == 3:
 			fresh_shift(shift.checkpoint)
 			check(shift.mode == "report" and shift.weekly_reads == 20, "restoring a printout does not double its pay")
@@ -210,7 +265,7 @@ func run_book() -> void:
 	check(shift.weekly_reads == 50 and shift.weekly_estimates == 0 and is_equal_approx(shift.weekly_pay, 278.0), "separate paid reads, estimates and billing over the week")
 	check(shift.mystery == 5 and "38 OF 36" in shift._view().ending, "investigation ending survives clock-out")
 
-	# Play a second week without ever entering the gap. After sunset you can still dock.
+	# A second week uses estimates and leaves all optional evidence untouched.
 	fresh_shift()
 	for number in range(1, 6):
 		shift._command("depart")
@@ -222,32 +277,21 @@ func run_book() -> void:
 			for _entry in 9:
 				shift._command("book")
 				shift._command("estimate")
-		elif number == 2:
-			var first: Node3D = shift.town.meters[shift.stops[0].id]
-			inspect(shift.stops[0].id, first.global_position, first.global_basis.z.normalized())
-			shift.minutes = shift.SUNSET - 0.25
-			shift._physics_process(1.0)
-			check(shift.mode == "meter" and not shift.frozen, "allow the inspection in hand at sunset")
-			instrument_key(KEY_ESCAPE)
-			shift._physics_process(1.0)
-			check(shift.frozen and shift.finish_minute == shift.SUNSET, "sunset closes remaining accounts")
 		else:
+			var sky_color: Color = shift.town.daylight.light_color
+			shift._physics_process(86400.0)
+			check(shift.mode == "route" and shift._view().estimates == 0 and shift.town.daylight.light_color == sky_color, "idle without auto-estimates or changing light")
 			for _entry in 10:
 				shift._command("book")
 				shift._command("estimate")
 		check(shift._view().estimates == (9 if number == 1 else 10) and shift.stops.size() == 10, "complete ten paid entries with no supplemental investigation")
-		dock()
+		check(shift.mode == "report" and shift.checkpoint.where == "report", "tenth estimate opens and saves the report")
 		shift._command("next_day")
 	check(shift.mode == "end" and shift.mystery == 0 and shift.notes.is_empty(), "optional mystery stays entirely optional")
 	check(shift.weekly_estimates == 49 and shift.weekly_reads == 1 and is_equal_approx(shift.weekly_pay, 282.0), "mixed reads and estimates earn the fixed book rate")
 
-	fresh_shift({"version":1, "day":2, "dog_trust":40, "mystery":1, "billing":1, "previous_best":486, "ended":false})
-	check(shift.mode == "depot" and shift.day == 2 and shift.district.id == "mill", "load an old prototype morning")
-	check(shift.dog_trust == 40 and shift.mystery == 1 and shift._view().pay == "$54.40" and shift.stops.size() == 10, "legacy reader resumes with the expanded assignment")
-	shift._command("depart")
-	check(shift.checkpoint.version == 2 and shift.checkpoint.where == "route", "legacy save advances to the field format")
 	shift.free()
 	await create_timer(0.6).timeout
 	if failures == 0:
-		print("Five shifts, 50 physical reads, access, weather, mystery, pay, save migration and optional playthrough passed.")
+		print("Five shifts, 50 physical reads, access, weather, mystery, pay, continued shifts and optional playthrough passed.")
 	quit(int(failures > 0))

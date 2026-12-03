@@ -7,18 +7,18 @@
         "Elm",
         "Oak"
       ],
-      "map_note": "Oak runs 1115, then 1119. Arne counted the lots from the alley.",
+      "map_note": "Cedar and 11th link Elm to Oak. Arne counted the back lots from the alley.",
       "stops": [
         {"id": "meter_elm", "address": "1203 ELM", "side": "FRONT", "code": "PORCH RIGHT", "kind": "odo", "serial": "48213-03", "last": 2594, "usage": 18, "value": 2612.4},
         {"id": "meter_dog", "address": "1207 ELM", "side": "FRONT", "code": "DOG WATCH", "kind": "dial", "serial": "48213-07", "last": 4709, "usage": 17, "value": 4726.4},
-        {"id": "meter_1211_elm", "address": "1211 ELM", "side": "FRONT", "code": "DAY SLEEPER", "kind": "dial", "serial": "41028-11", "last": 1830, "usage": 24, "value": 1852.8, "utility": "gas"},
-        {"id": "meter_1213_elm", "address": "1213 ELM", "side": "BK", "code": "SUMAC AT GLASS", "kind": "dial", "serial": "41028-13", "last": 6347, "usage": 31, "value": 6391.2, "access": "brush", "access_note": "You ease the wet stems off the glass. The dial is clear."},
-        {"id": "meter_1215_elm", "address": "1215 ELM", "side": "FRONT", "code": "NEW REGISTER", "kind": "odo", "serial": "57190-15", "last": 381, "usage": 20, "value": 400.1},
-        {"id": "meter_1105_oak", "address": "1105 OAK", "side": "FRONT", "code": "TAKE CARE ON ICE", "kind": "odo", "serial": "31790-05", "last": 7380, "usage": 15, "value": 7398.5},
-        {"id": "meter_1109_oak", "address": "1109 OAK", "side": "FRONT", "code": "LIFT TIN COVER", "kind": "dial", "serial": "31790-09", "last": 848, "usage": 14, "value": 860.9, "access": "cover", "access_note": "The bent tin rain cover lifts on one good hinge.", "utility": "gas"},
-        {"id": "meter_oak", "address": "1115 OAK", "side": "FRONT", "code": "OAK ST SIDE", "kind": "dial", "serial": "31790-15", "last": 3074, "usage": 15, "value": 3089.6},
+        {"id": "meter_1211_elm", "address": "1210 ELM", "side": "FRONT", "code": "DAY SLEEPER", "kind": "dial", "serial": "41028-11", "last": 1830, "usage": 24, "value": 1852.8, "utility": "gas"},
+        {"id": "meter_1213_elm", "address": "1206 ELM", "side": "BK", "code": "SUMAC AT GLASS", "kind": "dial", "serial": "41028-13", "last": 6347, "usage": 31, "value": 6391.2, "access": "brush", "access_note": "You ease the wet stems off the glass. The dial is clear."},
+        {"id": "meter_1215_elm", "address": "1202 ELM", "side": "FRONT", "code": "NEW REGISTER", "kind": "odo", "serial": "57190-15", "last": 381, "usage": 20, "value": 400.1},
+        {"id": "meter_1123_oak", "address": "1123 OAK", "side": "BK", "code": "KNOCK AT BACK", "kind": "odo", "serial": "52640-23", "last": 5711, "usage": 17, "value": 5726.2, "access": "knock", "access_note": "Mrs. Lindqvist unhooks the cupboard. “Go ahead and read it. Leave it on the hook when you’re through.”"},
         {"id": "meter_1119_oak", "address": "1119 OAK", "side": "FRONT", "code": "CHECK HOUSE NO.", "kind": "dial", "serial": "31790-19", "last": 1891, "usage": 12, "value": 1902.7},
-        {"id": "meter_1123_oak", "address": "1123 OAK", "side": "BK", "code": "KNOCK AT BACK", "kind": "odo", "serial": "52640-23", "last": 5711, "usage": 17, "value": 5726.2, "access": "knock", "access_note": "Mrs. Lindqvist opens the service cupboard. “Leave it on the hook when you’re through.”"}
+        {"id": "meter_oak", "address": "1115 OAK", "side": "FRONT", "code": "OAK ST SIDE", "kind": "dial", "serial": "31790-15", "last": 3074, "usage": 15, "value": 3089.6},
+        {"id": "meter_1109_oak", "address": "1109 OAK", "side": "FRONT", "code": "LIFT TIN COVER", "kind": "dial", "serial": "31790-09", "last": 848, "usage": 14, "value": 860.9, "access": "cover", "access_note": "The bent tin rain cover lifts on one good hinge.", "utility": "gas"},
+        {"id": "meter_1105_oak", "address": "1105 OAK", "side": "FRONT", "code": "TAKE CARE ON ICE", "kind": "odo", "serial": "31790-05", "last": 7380, "usage": 15, "value": 7398.5}
       ]
     },
     {
@@ -36,7 +36,7 @@
         {"id": "meter_214_mill", "address": "214 MILL", "side": "FRONT", "code": "CHECK SEAL NO.", "kind": "dial", "serial": "52612-14", "last": 14860, "usage": 37, "value": 14900.1, "digits": 5},
         {"id": "meter_218_mill", "address": "218 MILL", "side": "BK", "code": "CINDER LANE", "kind": "dial", "serial": "52612-18", "last": 5668, "usage": 26, "value": 5693.2},
         {"id": "meter_301_birch", "address": "301 BIRCH", "side": "FRONT", "code": "EST LAST VISIT", "kind": "dial", "serial": "52613-01", "last": 739, "usage": 11, "value": 753.6},
-        {"id": "meter_305_birch", "address": "305 BIRCH", "side": "FRONT", "code": "KNOCK ON FRAME", "kind": "odo", "serial": "59715-05", "last": 6321, "usage": 14, "value": 6336.7, "access": "knock", "access_note": "“Give the door a tug, honey.” The woman inside lifts the hook for you."},
+        {"id": "meter_305_birch", "address": "305 BIRCH", "side": "FRONT", "code": "KNOCK ON FRAME", "kind": "odo", "serial": "59715-05", "last": 6321, "usage": 14, "value": 6336.7, "access": "knock", "access_note": "The woman answers your knock and unhooks the meter cupboard. “It’s open, honey. Go ahead.”"},
         {"id": "meter_309_birch", "address": "309 BIRCH", "side": "FRONT", "code": "DAY SLEEPER", "kind": "dial", "serial": "52613-09", "last": 22286, "usage": 16, "value": 22300.0, "digits": 5},
         {"id": "meter_313_birch", "address": "313 BIRCH", "side": "BK", "code": "CLEAR THE CANES", "kind": "odo", "serial": "59715-13", "last": 4192, "usage": 19, "value": 4211.5, "access": "brush", "access_note": "The raspberry canes bend away from the meter. One catches on your cuff."},
         {"id": "meter_317_birch", "address": "317 BIRCH", "side": "FRONT", "code": "LOW USE", "kind": "dial", "serial": "52613-17", "last": 923, "usage": 6, "value": 930.8, "utility": "gas"}
@@ -56,7 +56,7 @@
         {"id": "meter_410_pine", "address": "410 PINE", "side": "FRONT", "code": "NO KNOCK", "kind": "dial", "serial": "48611-10", "last": 6794, "usage": 9, "value": 6801.9},
         {"id": "meter_414_pine", "address": "414 PINE", "side": "FRONT", "code": "ELECTRIC HEAT", "kind": "dial", "serial": "48611-14", "last": 13460, "usage": 43, "value": 13502.2, "digits": 5},
         {"id": "meter_418_pine", "address": "418 PINE", "side": "FRONT", "code": "CHECK HOUSE NO.", "kind": "odo", "serial": "61374-18", "last": 5347, "usage": 24, "value": 5374.8},
-        {"id": "meter_501_depot", "address": "501 DEPOT", "side": "FRONT", "code": "KNOCK FOR ACCESS", "kind": "dial", "serial": "48612-01", "last": 1577, "usage": 19, "value": 1595.4, "access": "knock", "access_note": "The old rail hand unhooks the panel. “My boy painted right over the catch.”"},
+        {"id": "meter_501_depot", "address": "501 DEPOT", "side": "FRONT", "code": "KNOCK FOR ACCESS", "kind": "dial", "serial": "48612-01", "last": 1577, "usage": 19, "value": 1595.4, "access": "knock", "access_note": "“My boy painted right over the catch.” The old rail hand opens the cupboard so you can read the meter."},
         {"id": "meter_505_depot", "address": "505 DEPOT", "side": "FRONT", "code": "LOW USE", "kind": "dial", "serial": "48612-05", "last": 7089, "usage": 8, "value": 7099.8, "utility": "gas"},
         {"id": "meter_509_depot", "address": "509 DEPOT", "side": "BK", "code": "USE SERVICE ALLEY", "kind": "odo", "serial": "61375-09", "last": 2886, "usage": 14, "value": 2900.1},
         {"id": "meter_513_depot", "address": "513 DEPOT", "side": "FRONT", "code": "VERIFY SERIAL", "kind": "dial", "serial": "48612-13", "last": 28252, "usage": 16, "value": 28270.3, "digits": 5},
@@ -176,7 +176,7 @@
           "note": "The padlock hangs open. There’s snow on the underside of the hasp. The boot prints end at the lid."
         }
       ],
-      "report": "The dock prints two clock-in slips for your reader number."
+      "report": "The printer feeds two clock-in slips for your reader number."
     },
     {
       "district": 0,
@@ -184,7 +184,7 @@
       "weather": "16°F  Cold snap",
       "speaker": "DALE  /  ROUTE SUPERVISOR",
       "gossip": "“I can cross a line off a sheet. Can’t do much about a meter that’s still there. You finish up how you like.”",
-      "dispatch": "Last sheet of the week. Start at 1203 Elm and bring the wagon home.",
+      "dispatch": "Last sheet of the week. The book closes with your tenth entry.",
       "field_notes": {
         "meter_elm": "The little boy is waiting with a pencil of his own. He writes down the time you got here.",
         "meter_1213_elm": "Another fast disc behind a dark window. A mitten sits over the doorbell.",

@@ -13,4 +13,5 @@ Meter Reader is an Android-first 3D mystery prototype in Godot 4.7.2. Keep chang
 ## Running and shipping
 
 - Keep the Godot Compatibility renderer working on Android. When adding input, make the primary interaction usable on a touchscreen. Check changes to controls or rendering on an Android device or emulator.
+- Until Meter Reader is published on Google Play, save formats may change freely. Skip migrations and compatibility work for older prototype saves. New games and saves made by the current build should work.
 - Run the project checks documented in `README.md` before pushing. The workflow signs Android builds and publishes releases for Android, Linux, Windows, and macOS.

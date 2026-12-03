@@ -9,136 +9,201 @@ book = json.loads((ROOT / "data/route14.json").read_text())
 accounts = {stop["id"]: stop for district in book["districts"] for stop in district["stops"]}
 
 
-def survey(name, x, y, z, side=1, dimensions=None):
-    marker = bpy.data.objects.new(name, None)
-    scene.collection.objects.link(marker)
-    marker.location = to_blender((x, y, z))
-    marker.rotation_euler.z = 0 if side > 0 else math.pi
-    marker.empty_display_size = .15
-    if dimensions:
-        w, h, d = dimensions
-        marker.scale = (w, d, h)
-    return marker
+def meter_brush(ident, x, z, side):
+    # The Parted shape bends the same wood and leaves that cover the glass.
+    spruce = ident == "meter_406_pine"
+    raspberry = ident == "meter_313_birch"
+    b = Mesh("Brush_" + ident)
+
+    def point(along, height, depth):
+        return Vector((along, height, depth * side))
+
+    def leaf(start, end, width, color):
+        mid = start.lerp(end, .48)
+        across = Vector((0, width * .56, width * side))
+        crease = mid + Vector((0, width * .34, 0))
+        b.face([start, mid - across, end, crease], color)
+        b.face([start, crease, end, mid + across], tint(color, .83))
+
+    if spruce:
+        rod(b, (0, 0, 0), (.03, 1.96, 0), .052, "695d4b", 7, .013)
+        # Needled fans hang from the laterals of the sapling.
+        for i, (length, height) in enumerate([(-.52, .68), (.56, .80), (-.65, 1.18),
+                                              (1.12, 1.42), (.97, 1.59), (-.49, 1.64),
+                                              (.36, 1.82)]):
+            start = point(.017, height, 0)
+            end = start + point(length, -.12, .12 if i % 2 else -.055)
+            rod(b, start, end, .027, "756b52", 6, .008)
+            for j in range(1, 8):
+                joint = start.lerp(end, j / 8)
+                for f in (-1, 1):
+                    tip = joint + point(length * .18, -.11, f * (.16 - .010*j))
+                    rod(b, joint, tip, .010, "626953", 5, .003)
+                    for k in range(5):
+                        base = joint.lerp(tip, k / 5)
+                        for dy in (-.035, .038):
+                            needle = base + point(length*.06, dy, f*.046)
+                            leaf(base, needle, .012, "4f6857" if dy > 0 else "405946")
+    else:
+        # Sumac has upright copper seed heads and paired leaflets. The berry
+        # canes arch back down, with sparse broad leaves and bare thorny tips.
+        for i, tip_x in enumerate([.32, .52, .75, .94, .61]):
+            height = [1.46, 1.76, 1.58, 1.66, 1.40][i]
+            start = point((i-2)*.071, .012, .022*(i%3))
+            tip = point(tip_x, height, -.12 + .036*(i%3))
+            joints = []
+            for j in range(5):
+                t = j / 4
+                pos = start.lerp(tip, t)
+                pos.x -= .14 * math.sin(math.pi*t)
+                pos.y += (.24 if raspberry else .055) * math.sin(math.pi*t)
+                joints.append(pos)
+                if j:
+                    rod(b, joints[j-1], pos, .026-.003*j,
+                        "85664d" if raspberry else "7c644b", 6, .023-.003*j)
+            for j in range(3):
+                f = 1 if (i+j)%2 else -1
+                fork = joints[2+j//2].lerp(joints[3+j//2], .20+.35*(j%2))
+                end = fork + point(f*(.21+.027*j), .14+.023*i, .073*f)
+                rod(b, fork, end, .011, "846d4e", 5, .004)
+                for k in range(2 if raspberry else 4):
+                    base = fork.lerp(end, .27+k*.17)
+                    for hand in (-1, 1):
+                        blade = base + point(.052*f, hand*.062, hand*.053)
+                        leaf(base, blade, .030 if raspberry else .019,
+                             ("95814e", "997449", "ac7547")[(i+j+k)%3])
+            if not raspberry and i in (1, 3):
+                rod(b, tip, tip+point(.013,.10,0), .034, "92563f", 7, .009)
+
+    obj = b.finish()
+    root_offset = .85 if spruce else .57
+    obj.location = to_blender((x - root_offset, 0, z + side*.16))
+    obj.shape_key_add(name="Basis")
+    parted = obj.shape_key_add(name="Parted")
+    for vertex in parted.data:
+        along, depth, height = vertex.co
+        if spruce:
+            # Flex the projecting boughs down from their junction with the trunk.
+            weight = min(1.0, max(0.0, (along-.06)/.90))
+            vertex.co.z -= .74 * weight**1.5
+            vertex.co.y -= side*.14 * weight
+        else:
+            # Little displacement at the root, a broad sweep near the glass.
+            angle = .92 * min(1.0, height/1.60)
+            vertex.co.x = along*math.cos(angle) - height*math.sin(angle)
+            vertex.co.z = along*math.sin(angle) + height*math.cos(angle)
 
 
-def obstacle(name, x, y, z, w, h, d):
-    survey("Solid_" + name, x, y, z, dimensions=(w, h, d))
+def meter_snow(ident, x, z, side, ground_y):
+    snow = Mesh("Snow_" + ident)
+    clumps = []
+    # A bank over the glass, made of loose pieces that can fall independently.
+    for i, (dx, y, width, height) in enumerate([
+        (-.110,1.59,.125,.092), (.025,1.61,.143,.096), (.140,1.58,.105,.084),
+        (-.055,1.53,.115,.075), (.075,1.52,.09,.066), (-.15,1.49,.048,.039),
+        (.115,1.47,.037,.034),
+    ]):
+        first = len(snow.vertices)
+        depth = side * (.028 + (i % 3)*.012)
+        rock(snow,dx,y,depth,width,height,.049,("dce2de","cdd8d6","e4e8e3")[i%3])
+        clumps.append((range(first,len(snow.vertices)), Vector(to_blender((dx,y,depth)))))
+        if i == 0:
+            # Keep the subsequent neighborhood generation on its original seed sequence.
+            next_layout_state = rng.getstate()
+    rng.setstate(next_layout_state)
+    obj = snow.finish()
+    obj.location = to_blender((x,0,z))
+    obj.shape_key_add(name="Basis")
+    swept = obj.shape_key_add(name="Swept")
+    settled = obj.shape_key_add(name="Settled")
+    for i, (indices, center) in enumerate(clumps):
+        edge = Vector(to_blender((.19 + i*.023, 1.51 - i*.008, side*(.11 + i*.016))))
+        bottom = min(snow.vertices[j][2] - center.z for j in indices) * .38
+        ground = Vector(to_blender((.15 + (i%4)*.065, ground_y - bottom, side*(.23 + i*.058))))
+        for j in indices:
+            delta = Vector(snow.vertices[j]) - center
+            swept.data[j].co = edge + Vector((delta.x*.7, delta.y*1.14, delta.z*.88))
+            settled.data[j].co = ground + Vector((delta.x*1.16, delta.y*1.42, delta.z*.38))
 
 
-def equipment(builder, ward, ident, number, x, z, w, d, front, back=False, existing=False, porch=True):
+def equipment(builder, ward, ident, x, z, w, d, front, back):
     # Meters on the rear elevation can be reached from the shared service path.
     side = -front if back else front
     mx = x + w * .42
     mz = z + side * (d * .5 + .20)
     account = accounts[ident]
     kind = account["kind"]
-    if existing:
-        # Preserve the foreground kit's individually modelled enclosures.
-        mx, mz = {"meter_elm": (-7.5,.71), "meter_dog": (7.8,.71), "meter_oak": (7.5,-26.79)}[ident]
+    # Three individually detailed meters use their original mounting offsets.
+    mounts = {"meter_elm": (2.5,.22), "meter_dog": (2.8,.22), "meter_oak": (2.5,.23)}
+    if ident in mounts:
+        dx, stand_off = mounts[ident]
+        mx, mz = x+dx, z+side*(d*.5+stand_off)
+    if account.get("utility") == "gas":
+        # Cast regulator, diaphragm case, unions and return elbow.
+        box(builder,mx,.95,mz,.64,.55,.31,"858e82")
+        for dx in (-.30,.30):
+            rod(builder,(mx+dx,.22,mz),(mx+dx,1.22,mz),.049,"848f83",8)
+            rod(builder,(mx+dx,1.03,mz),(mx+dx,1.10,mz),.071,"717b71",6)
+        box(builder,mx,1.40,mz,.49,.34,.23,"778477")
+        box(builder,mx,1.46,mz+side*.132,.39,.17,.038,"d4d3b8")
+        for k in range(4):
+            xx=mx+(k-1.5)*.084
+            rod(builder,(xx,1.47,mz+side*.149),(xx,1.47,mz+side*.163),.035,"647067",9)
+            rod(builder,(xx,1.47,mz+side*.164),(xx+.012,1.49,mz+side*.166),.008,"d1d2ba",4)
     else:
-        if account.get("utility") == "gas":
-            # Cast regulator, diaphragm case, unions and return elbow.
-            box(builder,mx,.95,mz,.64,.55,.31,"858e82")
-            for dx in (-.30,.30):
-                rod(builder,(mx+dx,.22,mz),(mx+dx,1.22,mz),.049,"848f83",8)
-                rod(builder,(mx+dx,1.03,mz),(mx+dx,1.10,mz),.071,"717b71",6)
-            box(builder,mx,1.40,mz,.49,.34,.23,"778477")
-            box(builder,mx,1.46,mz+side*.132,.39,.17,.038,"d4d3b8")
-            for k in range(4):
-                xx=mx+(k-1.5)*.084
-                rod(builder,(xx,1.47,mz+side*.149),(xx,1.47,mz+side*.163),.035,"647067",9)
-                rod(builder,(xx,1.47,mz+side*.164),(xx+.012,1.49,mz+side*.166),.008,"d1d2ba",4)
-        else:
-            meter(builder, mx, 1.45, mz, side, kind, int(account.get("digits",4)))
-    if "access" in account or (ward=="mill" and kind in ("dial","dial5")):
+        meter(builder, mx, 1.45, mz, side, kind, int(account.get("digits",4)))
+    if account.get("access") == "knock":
+        wall_z = z + side*d*.5
+        door_x = x-w*.12
+        if back:
+            # Lindqvist's kitchen opens into the service yard beside her cupboard.
+            door_x = x+w*.04
+            box(builder,door_x,1.22,wall_z+side*.065,1.10,2.16,.13,"d3c7ac")
+            box(builder,door_x,1.21,wall_z+side*.14,.93,1.99,.07,"5c695b")
+            box(builder,door_x,1.70,wall_z+side*.184,.69,.65,.020,"4c5951")
+            box(builder,door_x,1.70,wall_z+side*.197,.60,.57,.015,"b6aa85")
+            for height in (1.63,1.81):
+                box(builder,door_x,height,wall_z+side*.21,.60,.028,.02,"697565")
+            rod(builder,(door_x+.33,1.14,wall_z+side*.18),
+                (door_x+.33,1.14,wall_z+side*.26),.049,"b29a66",8)
+            box(builder,door_x,.055,wall_z+side*.44,1.24,.11,.70,"9b9180")
+        survey("Knock_"+ident, door_x,1.45,wall_z+side*.25,side)
+    if account.get("access") == "brush":
+        meter_brush(ident, mx, mz + side*.23, side)
+    elif "access" in account or (ward=="mill" and kind in ("dial","dial5")):
         access=account.get("access","snow")
-        mask=Mesh(("Snow_" if access=="snow" else "Cover_")+ident)
         front_z=mz+side*.23
-        if access == "brush":
-            for cane in range(8):
-                root=Vector((mx+(cane-3.5)*.083,.05,front_z+side*.15))
-                tip=Vector((mx+(cane-3.5)*.066+rng.uniform(-.12,.12),rng.uniform(1.49,1.85),front_z))
-                rod(mask,root,tip,.013,"72644a",5,.006)
-                twig=tip.lerp(root,.20)
-                end=twig+Vector((.15 if cane%2 else -.17,.18,side*.06))
-                rod(mask,twig,end,.008,"796b4f",4)
-                for i in range(3):
-                    p=twig.lerp(end,(i+1)/4)
-                    rock(mask,*p,.04,.029,.023,"9f7c50")
-        elif access == "snow":
-            rock(mask,mx,1.59,front_z,.23,.128,.054,"dce2de")
+        if access == "snow":
+            meter_snow(ident, mx, front_z, side, .0405 if back else -.05)
         else:
             cupboard=access=="knock"
             col="928674" if cupboard else "a4aaa0"
-            # Service cupboards and sheet-metal rain shields hinge at the top.
+            hinge_y = 1.49 + (.35 if cupboard else .24)
+            mask=Mesh("Cover_"+ident, (mx, hinge_y, front_z))
             box(mask,mx,1.49,front_z,.64 if cupboard else .52,.71 if cupboard else .49,.063,col)
-            box(mask,mx,1.49+(.35 if cupboard else .24),front_z,.66 if cupboard else .54,.05,.15,"6d796d")
+            box(builder,mx,hinge_y,front_z,.66 if cupboard else .54,.05,.15,"6d796d")
             box(mask,mx+.16,1.39,front_z+side*.054,.09,.044,.07,"706b59")
-        mask.finish()
+            mask.finish()
     survey("Read_" + ward + "_" + ident, mx, 1.49, mz + .155 * side, side)
-    if number in (1203, 1207, 1115, 1119):
-        return
-    px = x - w * .12
-    pz = z + front * (d * .5 + (1.62 if porch else .13))
-    py = 2.43 if porch else 2.63
-    box(builder, px, py, pz, .85, .29, .10, "e3d7b8")
-    survey("Plate_" + str(number), px, py, pz + .055 * front, front)
 
 
 ashby_equipment = Mesh("Ashby book six services")
-for number, street, x, z, w, d, front, back, special in [
-    (1203,"elm",-10,-2.72,6.85,6.42,1,False,"meter_elm"),
-    (1207,"elm",5,-2.72,7.08,6.42,1,False,"meter_dog"),
-    (1211,"elm",10.2,19.1,6.9,7.6,-1,False,""),
-    (1213,"elm",-2.1,19,7.3,6.8,-1,True,""),
-    (1215,"elm",-16,18,6.8,6.6,-1,False,""),
-    (1105,"oak",43,-24,7.2,6.7,-1,False,""),
-    (1109,"oak",29,-24,7,7,-1,False,""),
-    (1115,"oak",5,-23.25,7,6.62,-1,False,"meter_oak"),
-    (1119,"oak",-11,-23.1,6.9,6.94,-1,False,""),
-    (1123,"oak",-25,-23.7,7.4,6,-1,True,""),
-]:
-    ident = special or f"meter_{number}_{street}"
-    equipment(ashby_equipment,"ashby",ident,number,x,z,w,d,front,back,bool(special))
+for stop in next(ward["stops"] for ward in book["districts"] if ward["id"] == "ashby"):
+    number, street = stop["address"].split()
+    site = house_sites[(int(number), street.title())]
+    equipment(ashby_equipment, "ashby", stop["id"], *site, back=stop["side"]=="BK")
 ashby_equipment.finish()
 
+# The wet sumac at the unlisted post bends away from the face on Tuesday.
+meter_brush("service_drop", -3, -16.24, 1)
 
-def road_strip(b, start, end, width, sidewalk=True):
-    p = Vector((start[0],0,start[1]))
-    q = Vector((end[0],0,end[1]))
-    along = (q-p).normalized()
-    cross = Vector((-along.z,0,along.x))
-    def strip(offset, spread, y, col):
-        a = cross * (offset-spread*.5)
-        c = cross * (offset+spread*.5)
-        up = Vector((0,y,0))
-        b.face([p+a+up,q+a+up,q+c+up,p+c+up], col)
-    strip(0,width,.093,"666c69")
-    for side in (-1,1):
-        strip(side*(width/2+.11),.22,.105,"a49f8e")
-        if sidewalk:
-            strip(side*(width/2+.83),1.32,.115,"b3ad9b")
-            for n in range(1,int((q-p).length/2)):
-                base = p + along * (n*2) + cross * side * (width/2+.83) + Vector((0,.121,0))
-                u = cross*.65
-                v = along*.012
-                b.face([base-u-v,base+u-v,base+u+v,base-u+v], "958f7e")
-
-
-roads = Mesh("Mill Flats and Spur End streets")
-for a,b,w in [
-    ((-46,-61),(25,-61),5.6), ((-41,-90),(25,-90),4.7),
-    ((-40,-90),(-40,-61),4.5), ((18,-95),(18,-74),5.9),
-    ((56,9),(101,9),5.8), ((101,9),(113,13),5.8), ((113,13),(126,13),5.8),
-    ((56,-32),(62,-27),5.4), ((62,-27),(126,-27),5.4),
-    ((56,-32),(56,9),4.6), ((126,-27),(126,13),4.6)
-]:
-    road_strip(roads,a,b,w)
-for x,z,w,d in [(-10,-75,61,2.75),(91,-9,68,2.5)]:
-    box(roads,x,.012,z,w,.044,d,"a49a83")
+roads = Mesh("Mill and Spur service alleys")
+for x1,x2,z,width in [(-39,18,-75,2.75),(56,126,-9,2.5)]:
+    gravel_lane(roads,(x1,z),(x2,z),width,"a49a83")
     for i in range(220):
-        px=x+rng.uniform(-w/2,w/2); pz=z+rng.uniform(-d/2,d/2)
-        roads.face([(px-.041,.036,pz),(px,.036,pz+.035),(px+.048,.036,pz)],"877f6e")
+        px=rng.uniform(x1,x2); pz=z+rng.uniform(-width/2,width/2)
+        if public_edge(px,pz)[0] > .05:
+            roads.face([(px-.041,.028,pz),(px,.028,pz+.035),(px+.048,.028,pz)],"877f6e")
 # Timber boards at the 11th Street grade crossing make the route to Mill visible.
 for z in [-53.4,-52.94,-52.25,-51.78,-51.31,-50.82,-50.36]:
     box(roads,18,.133,z,6.80,.064,.39,"8b8170")
@@ -166,12 +231,12 @@ for ward, street, numbers, xs, zs, front in rows:
         floors = 2 if (i+int(front<0))%3 == 0 else 1
         has_porch = (i+int(front<0))%4 != 2
         house(block,x,z,w,d,hoods[ward][(i+int(front<0))%5],"ddd0b1",roof_paint[i],front,
-              floors,has_porch,True, "z" if (i%3==1) == (ward=="mill") else "x")
+              floors,has_porch,True, "z" if (i%3==1) == (ward=="mill") else "x", address=(num,street.title()))
         obstacle(street+str(num),x,2,z,w+.06,4,d+.06)
         if has_porch:
             obstacle(street+"porch"+str(num),x-w*.12,.23,z+front*(d*.5+.71),3.12,.46,1.40)
         ident = f"meter_{num}_{street}"
-        equipment(yard,ward,ident,num,x,z,w,d,front,num in backs,porch=has_porch)
+        equipment(yard,ward,ident,x,z,w,d,front,num in backs)
         # Distinctive stoops, yard lamps, ash cans, and worn paths from the alley.
         mail_z=z+front*(d*.5+2.1)
         mailbox(yard,x-w*.55,mail_z,("7e5144","4f695c","7e8580","aca898","50675b")[i])
@@ -191,28 +256,30 @@ for ward, street, numbers, xs, zs, front in rows:
             for j in range(6):
                 box(yard,x-w*.46+j*w*.18,2.88,z+front*(d*.5+.10),.11,.15,.48,"7d7865")
         # Remove ambiguity at the crossing by leaving the footway beside each pole clear.
-        tx=x-w*.5-.67; tz=mail_z-front*.95
+        tx=x-w*.5-2.10; tz=z+front*(d*.5+1.35)
         if i%2==0:
-            tree(yard,tx,tz,5.5+.62*i,ward=="mill" and i==2,i==0)
-            obstacle(street+"tree"+str(num),tx,1.3,tz,.28,2.6,.28)
+            # The Mill Court corner and Depot's narrow paired lots have smaller trees.
+            height = 4.55 if num in (202,509) else 5.5+.62*i
+            yard_tree(yard,tx,tz+(.85 if num==202 else 0),height,ward=="mill" and i==2,i==0)
         if i%2==1:
             px=x+w*.5+1.2
-            pole(yard,px,mail_z,6.8)
-            wire(yard,(px,6.5,mail_z),(x+w*.47,3.2,z+front*(d*.5)),.28)
-            obstacle(street+"pole"+str(num),px,1.5,mail_z,.19,3,.19)
+            pole_z=z+front*(d*.5-1.05)
+            px,pole_z = verge_point(px,pole_z,.32)
+            pole(yard,px,pole_z,6.8)
+            wire(yard,(px,6.5,pole_z),(x+w*.47,3.2,z+front*(d*.5)),.28)
     block.finish()
     yard.finish()
 
 land = Mesh("Brick pumphouse and mill yard")
 # Tall brick stack with corbel bands and a whitewashed crown.
-box(land,-47,2.4,-74,9.2,4.8,8.3,"9b7563")
-roof(land,-47,4.8,-74,9.8,8.9,1.2,"646861","x")
+box(land,-48.2,2.4,-74,9.2,4.8,8.3,"9b7563")
+roof(land,-48.2,4.8,-74,9.8,8.9,1.2,"646861","x")
 for row in range(15):
     y=.26+.30*row
-    box(land,-47,y,-69.83,9.15,.025,.036,"8a6d5d")
-for x in [-50.2,-48.6,-45.3,-43.8]:
+    box(land,-48.2,y,-69.83,9.15,.025,.036,"8a6d5d")
+for x in [-51.4,-49.8,-46.5,-45.0]:
     window(land,x,2.60,-69.81,1.0,2.25,1,"b9b198",False,False)
-box(land,-47,1.26,-69.79,1.65,2.52,.15,"556a62")
+box(land,-48.2,1.26,-69.79,1.65,2.52,.15,"556a62")
 rod(land,(-48,0,-81.3),(-48,14.5,-81.3),1.05,"956d58",12,.68)
 for y in [2.1,6.7,10.9,13.6,14.42]:
     rod(land,(-48,y,-81.3),(-48,y+.18,-81.3),1.08-y*.023,"b7a185",12)
@@ -220,10 +287,10 @@ for x in [-52,-49]:
     rod(land,(x,.44,-66.8),(x,.44,-63.4),.34,"767d74",12)
     for z in [-66.2,-64.2]:
         rod(land,(x,.44,z),(x,.44,z+.09),.40,"939588",12)
-obstacle("pumpmill",-47,2.4,-74,9.2,4.8,8.3)
+obstacle("pumpmill",-48.2,2.4,-74,9.2,4.8,8.3)
 obstacle("millstack",-48,7,-81.3,1.9,14,1.9)
-box(land,-47,4.04,-69.74,6.05,.86,.12,"cac6af")
-survey("Letter_PumpHouse",-47,4.03,-69.664)
+box(land,-48.2,4.04,-69.74,6.05,.86,.12,"cac6af")
+survey("Letter_PumpHouse",-48.2,4.03,-69.664)
 land.finish()
 
 depot = Mesh("Spur End freight platform and station")
@@ -255,15 +322,16 @@ depot.finish()
 
 # Road-name signs and short wayfinding boards face the connecting road.
 signs = Mesh("Road plates and district direction boards")
-for key, x, z, line, crossline in [
-    ("Mill",14.25,-57.1,"Mill","11th"), ("Birch",14.1,-86.4,"Birch","11th"),
-    ("Pine",59.5,5.4,"Pine","Spur"), ("Depot",59.4,-26.2,"Depot","Spur")
+for x, z, along, cross in [
+    (13.2,-54.0,"Mill St","11th St"), (13.35,-86.5,"Birch St","11th St"),
+    (60.8,3.9,"Pine St","Spur Rd"), (60.8,-26.5,"Depot Rd","Spur Rd"),
+    (23.6,30.7,"Garden St","11th St"), (120.6,7.5,"Pine St","Railway Ave"),
 ]:
-    signpost(signs,x,z)
-    survey("Street_"+line,x,2.61,z+.045)
-    survey("Cross_"+crossline+"_"+key,x+.045,2.92,z)
+    intersection_sign(signs,x,z,along,cross)
 for key,x,z in [("MillFlats",21.6,-53.9),("OakStreet",14.3,-55.1),
                 ("SpurEnd",56.9,13.1),("ElmStreet",62.2,13.1)]:
+    x,z = verge_point(x,z,1.16)
+    obstacle("DirectionBoard_"+key,x,.89,z,2.20,1.78,.12)
     for t in (-.73,.73):
         box(signs,x+t,.77,z,.12,1.54,.12,"847963")
     box(signs,x,1.50,z,2.2,.55,.12,"475e50")
@@ -273,9 +341,9 @@ signs.finish()
 # The trail belongs to the previous reader. It follows the fourth morning's
 # service order through Mill Flats and continues across the tracks into 1117.
 snowtrail=Mesh("MorningTreads")
-trail=[(9,-58.2),(-31,-58.2)]
+trail=[(9,-55.7),(-31,-55.7)]
 for street,addresses,xs,zs,front in [(r[1],r[2],r[3],r[4],r[5]) for r in rows if r[0]=="mill"]:
-    curb=-63.2 if street=="mill" else -87.9
+    curb=-60.7 if street=="mill" else -89.9
     for i,(n,x,z) in enumerate(zip(addresses,xs,zs)):
         mx=x+2.65
         approach=z+front*4.65
@@ -284,8 +352,8 @@ for street,addresses,xs,zs,front in [(r[1],r[2],r[3],r[4],r[5]) for r in rows if
         else:
             trail.extend([(mx,curb),(mx,approach),(mx,curb)])
     if street=="mill":
-        trail.extend([(14.9,curb),(14.9,-87.9)])
-trail.extend([(-37,-87.9),(-37,-61),(-38,-56),(16,-55),(16,-39),(15,-32),(13,-13),(-3,-13),(-3,-19)])
+        trail.extend([(14.9,curb),(14.9,-89.9)])
+trail.extend([(-36,-89.9),(-36,-58.5),(-38,-56),(16,-55),(16,-39),(15,-32),(13,-13),(-3,-13),(-3,-19)])
 boot_outline=[(-.078,-.13),(-.086,-.055),(-.069,.082),(-.045,.14),(.041,.14),(.079,.082),(.083,-.052),(.069,-.13)]
 step_count=0
 for (ax,az),(bx,bz) in zip(trail,trail[1:]):
@@ -341,9 +409,15 @@ for level in (1,2,3):
         box(cover,-3,y+.106,z+.24*scale,.19*scale,.033,.047,"77776a")
         cover.finish()
 
-padlock=Mesh("TrapPadlock")
+padlock=Mesh("TrapPadlock",(-2.98,.38,-19.12))
 box(padlock,-2.98,.265,-19.12,.112,.12,.076,"bab295")
 for off in (-.039,.039):
     rod(padlock,(-2.98+off,.31,-19.12),(-2.98+off,.38,-19.12),.013,"a4a89b",6)
 rod(padlock,(-3.019,.38,-19.12),(-2.941,.38,-19.12),.013,"a4a89b",6)
 padlock.finish()
+
+# The yard plantings are added last so their silhouettes can follow the surveyed lots.
+runpy.run_path(str(ROOT / "art/town/build_plantings.py"), init_globals=globals())
+west_context = runpy.run_path(str(ROOT / "art/town/build_west.py"), init_globals=globals())
+runpy.run_path(str(ROOT / "art/town/build_outskirts.py"),
+               init_globals={**globals(), "build_street_lot":west_context["build_street_lot"]})

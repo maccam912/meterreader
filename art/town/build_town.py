@@ -1,6 +1,8 @@
 """Rebuild the Route 14 models with Blender in background mode."""
 import bpy
 import math
+import json
+import runpy
 import random
 from pathlib import Path
 from mathutils import Vector
@@ -28,6 +30,22 @@ def tint(c, k):
 
 def to_blender(p):
     return (p[0], -p[2], p[1])
+
+def survey(name, x, y, z, side=1, dimensions=None):
+    marker = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(marker)
+    marker.location = to_blender((x, y, z))
+    marker.rotation_euler.z = 0 if side > 0 else math.pi
+    marker.empty_display_size = .15
+    if dimensions:
+        w, h, d = dimensions
+        marker.scale = (w, d, h)
+    return marker
+
+
+def obstacle(name, x, y, z, w, h, d):
+    survey("Solid_" + name, x, y, z, dimensions=(w, h, d))
+
 
 class Mesh:
     def __init__(self, name, pivot=(0,0,0)):
@@ -160,6 +178,26 @@ def tree(b,x,z,h,evergreen=False,autumn=False):
         p=fork.lerp(tip,f)
         limb(p,seed+i*2.40,h*(.35-.14*f),h*(.015-.007*f),2)
 
+def mark_low_branches(b, first, x, z):
+    # Record the low branches as well as the stem for the exported footway check.
+    low = [v for v in b.vertices[first:] if v[2] < 1.86]
+    xs, zs = [p[0] for p in low], [-p[1] for p in low]
+    left,right,near,far = min(xs),max(xs),min(zs),max(zs)
+    survey("Clearance_YardTree_%d_%d" % (round(x*100),round(z*100)),
+           (left+right)/2,.93,(near+far)/2,dimensions=(right-left,1.86,far-near))
+
+
+def yard_tree(b,x,z,h,evergreen=False,autumn=False):
+    # Spruce skirts start at knee height. Only high deciduous crowns may hang over the walk.
+    clearance = h*.22+.12 if evergreen else h*.041+.18
+    x,z = verge_point(x,z,clearance)
+    first = len(b.vertices)
+    tree(b,x,z,h,evergreen,autumn)
+    mark_low_branches(b,first,x,z)
+    width = h*.058
+    obstacle("YardTree_%d_%d" % (round(x*100),round(z*100)),x,1.5,z,width,3,width)
+
+
 def roof(b,x,y,z,w,d,rise,c,orientation="x"):
     # Gabled roof with ridge running along X or Z.
     if orientation=="z":
@@ -195,7 +233,37 @@ def window(b,x,y,z,w,h,side,trim,warm=False,shutters=True):
             for i in range(5):
                 box(b,xx,y+(i-2)*h*.145,z+.093*side,.25,.018,.018,"6e7868")
 
-def house(b,x,z,w,d,wall,trim,roofcol,side=1,floors=1,porch=True,feature=False,roof_axis="x"):
+exec((ROOT / 'art/town/build_addresses.py').read_text())
+
+def front_walk(b, x, front, side, porch, address):
+    # End each edge at the actual public sidewalk, including slanted corners.
+    start_z = front + side*(1.91 if porch else .92)
+    world = b.point if hasattr(b, "point") else lambda px, py, pz: Vector((px, py, pz))
+    ground = b.builder if hasattr(b, "point") else b
+    forward = (world(x,0,front+side)-world(x,0,front)).normalized()
+    edge = [world(x+dx,.045,start_z) for dx in (-.50,.50)]
+    if address == (1207,"Elm"):
+        # The walk turns through the hinged picket gate.
+        for cx,cz in [(5.05,3.04),(6.55,3.33),(7.80,4.40)]:
+            corner = [Vector((cx+dx,.042,cz)) for dx in (-.47,.47)]
+            ground.face([edge[0],edge[1],corner[1],corner[0]],"a49e8d")
+            edge = corner
+    end = []
+    for pt in edge:
+        hit = verges.ray_cast(pt, forward, 45)[0]
+        if hit is None or public_edge(pt.x,pt.z)[0] < -.02:
+            return  # The bottom step is already on the walk.
+        end.append(Vector((hit.x,.082,hit.z)))
+    ground.face([edge[0], edge[1], end[1], end[0]], "a49e8d")
+
+
+house_sites = {}
+
+
+def house(b,x,z,w,d,wall,trim,roofcol,side=1,floors=1,porch=True,feature=False,roof_axis="x",*,address):
+    if isinstance(b, Mesh):
+        house_sites[address] = (x, z, w, d, side)
+    address_fixture(b,x,z,w,d,side,porch,address)
     height=2.95+(floors-1)*1.94
     front=z+side*d/2
     box(b,x,.23,z,w+.05,.46,d+.06,"827e70")
@@ -264,11 +332,11 @@ def house(b,x,z,w,d,wall,trim,roofcol,side=1,floors=1,porch=True,feature=False,r
         for k in range(2):
             y=.10+.105*k
             box(b,doorx,y,front+side*(1.74-.23*k),1.0,y*2,.41,"aaa18d")
-        box(b,doorx, .04,front+side*2.55,1.08,.08,1.65,"a49e8d")
     else:
         for k in range(3):
             y=.08+.07*k
             box(b,doorx,y,front+side*(.80-k*.20),1.27,y*2,.31,"aca795")
+    front_walk(b,doorx,front,side,porch,address)
     # Porch lamp with separate fixture, warm bulb and brim.
     box(b,doorx+.72,1.94,front+side*.14,.21,.31,.23,"514d40")
     box(b,doorx+.72,1.94,front+side*.23,.145,.23,.16,"efd292")
@@ -309,6 +377,19 @@ def meter(b,x,y,z,s=1,kind="dial",digits=4):
     box(b,x+.195,y-.38,z+.09*s,.075,.08,.025,"ac8051")
 
 def mailbox(b,x,z,body="53675c"):
+    # A mailbox set in angled frontage coordinates still clears the actual walk.
+    if hasattr(b,"point"):
+        center = b.point(x,0,z)
+        wx,wz = verge_point(center.x,center.z,.39)
+        shift = Vector((wx-center.x,0,wz-center.z))
+        x += shift.dot(b.right)
+        z += shift.dot(b.front)
+        width = abs(b.right.x)*.38 + abs(b.front.x)*.48
+        depth = abs(b.right.z)*.38 + abs(b.front.z)*.48
+    else:
+        x,z = verge_point(x,z,.39)
+        wx,wz,width,depth = x,z,.38,.48
+    obstacle("Mailbox_%d_%d" % (round(wx*100),round(wz*100)),wx,.67,wz,width,1.34,depth)
     box(b,x,.54,z,.14,1.08,.14,"82705a")
     box(b,x,1.16,z,.32,.28,.48,body)
     box(b,x,1.30,z,.24,.07,.46,tint(body,1.10))
@@ -387,6 +468,7 @@ def dog_model(b,x,z):
     rod(b,(x-.35,.77,z),(x-.42,.83,z),.165,"935b3f",8)
 
 def pole(b,x,z,h=7.9):
+    obstacle("UtilityPole_%d_%d" % (round(x*100),round(z*100)),x,h*.5,z,.28,h,.28)
     rod(b,(x,0,z),(x,h,z),.143,"74604a",8,.105)
     box(b,x,h-.45,z,2.38,.14,.15,"7b6a53")
     for i in (-1,0,1):
@@ -406,11 +488,21 @@ def wire(b,p,q,sag=.46,r=.017):
         prv=nxt
 
 def signpost(b,x,z):
+    key = "%d_%d" % (round(x*100),round(z*100))
+    obstacle("StreetSign_"+key,x,1.55,z,.10,3.10,.10)
+    survey("Clearance_StreetSign_"+key,x,1.55,z,dimensions=(1.61,3.10,1.24))
     rod(b,(x,0,z),(x,3.1,z),.05,"7c8b7f",7)
     box(b,x,2.61,z,1.61,.31,.064,"a4ad97")
     box(b,x,2.61,z,1.53,.255,.072,"456051")
     box(b,x,2.92,z,.068,.30,1.24,"adb39c")
     box(b,x,2.92,z,.074,.247,1.17,"456052")
+
+def intersection_sign(b, x, z, along, cross):
+    x,z = verge_point(x,z,1.04)
+    signpost(b,x,z)
+    survey("Street_"+along+"_"+cross,x,2.61,z+.045)
+    survey("Cross_"+cross+"_"+along,x+.045,2.92,z)
+
 
 def shed(b,x,z,w,d,c):
     box(b,x,1.03,z,w,2.06,d,c)
@@ -421,49 +513,50 @@ def shed(b,x,z,w,d,c):
     for xoff in [-.43,.43]:
         box(b,x+xoff*w,1,z+d/2+.04,.095,2.01,.12,"b0a68f")
 
+street_mesh = runpy.run_path(str(ROOT / "art/town/build_streets.py"), init_globals=globals())
+exec((ROOT / "art/town/build_verges.py").read_text())
+
 grass=Mesh("DormantTurf")
 # Four adjoining patches leave a real aperture through to the crawlspace.
-for x1,x2,z1,z2 in [(-82,-3.68,-131.5,63.5),(-2.32,158,-131.5,63.5),
-        (-3.68,-2.32,-131.5,-20.29),(-3.68,-2.32,-19.01,63.5)]:
+for x1,x2,z1,z2 in [(-118,-3.68,-155,86),(-2.32,174,-155,86),
+        (-3.68,-2.32,-155,-20.29),(-3.68,-2.32,-19.01,86)]:
     box(grass,(x1+x2)/2,-.20,(z1+z2)/2,x2-x1,.30,z2-z1,"7e805c")
 # Dirt yards, bare seeded lawn and darker strips of well-trodden ground.
 for x,z,w,d in [(-10,-3,13.3,14),(5,-3,13.7,14),(-11,-22,13,13),(5,-22,13,13)]:
     box(grass,x,-.04,z,w,.079,d,rng.choice(["86855e","89865f","83805b"]))
 grass.finish()
 road=Mesh("Survey - streets and verges")
-for zz in [9,-32]:
-    box(road,-1,-.017,zz,114,.045,5.88,"666a66")
-    for s in (-1,1):
-        box(road,-1,.037,zz+s*3.03,114,.116,.24,"aca793")
-        box(road,-1,.026,zz+s*3.80,114,.092,1.42,"b9b39f")
-        for i in range(-57,56,2):
-            if abs(i-18)<3.3:continue
-            box(road,i,.075,zz+s*3.80,.020,.009,1.40,"999782")
-    for k in range(58):
-        xx=rng.uniform(-60,60); zz2=zz+rng.uniform(-2.8,2.8)
-        if abs(xx-18)<3:continue
-        # Hairline cracks in the county's old asphalt.
-        pts=[(xx,.012,zz2)]
-        for j in range(rng.randint(2,4)):
-            p=pts[-1]
-            pts.append((p[0]+rng.uniform(.12,.50),.012,p[2]+rng.uniform(-.30,.30)))
-        for p,q in zip(pts,pts[1:]):
-            road.face([p,q,(q[0],.012,q[2]+.025),(p[0],.012,p[2]+.025)],"535953")
-# East road ties both blocks together, including the sidewalk/curb interruptions at intersections.
-box(road,18,.082,-11,5.9,.02,132,"666a65")
-for xx in [14.29,21.71]:
-    box(road,xx,.079,-11,1.41,.025,132,"b6b09b")
-# Gravel shortcut.
-box(road,0,-.008,-13,55,.064,3.14,"a19a7e")
-for xx in [-24,-2.66,12]:
-    if xx == -2.66:
-        box(road,xx,.005,-5.66,1.33,.055,26.72,"a49b7d")
-    else:
-        box(road,xx,.005,-10,1.33,.055,35.4,"a49b7d")
+def gravel_lane(mesh, start, end, width, color):
+    # Both ends tie into public walks without laying a dirt rectangle across the asphalt.
+    a, b = Vector((start[0],0,start[1])), Vector((end[0],0,end[1]))
+    direction = (b-a).normalized()
+    normal = Vector((-direction.z,0,direction.x))*width*.5
+    corners = []
+    for pos, offset, ray in [(a,-normal,-direction),(b,-normal,direction),
+                             (b,normal,direction),(a,normal,-direction)]:
+        edge = pos+offset
+        if public_edge(edge.x,edge.z)[0] < 0:
+            hit = verges.ray_cast((a+b)*.5+offset, ray, (b-a).length)[0]
+            if hit is not None:
+                edge = hit
+        corners.append((edge.x,.024,edge.z))
+    mesh.face(corners,color)
+
+gravel_lane(road,(-27.5,-13),(18,-13),3.14,"a19a7e")
+for x, end in [(-20.5,-13),(-2.66,-18.89),(12,-33)]:
+    gravel_lane(road,(x,9),(x,end),1.33,"a49b7d")
 for i in range(1250):
-    xx=rng.uniform(-27,26);zz=rng.uniform(-14.54,-11.46)
+    xx=rng.uniform(-27,18);zz=rng.uniform(-14.54,-11.46)
     r=rng.uniform(.018,.10)
-    road.face([(xx-r,.029,zz),(xx,.030,zz+r*.53),(xx+r*1.2,.029,zz+r*.1)],rng.choice(["b5ad90","8c876e","9b9276","b9b298"]))
+    color=rng.choice(["b5ad90","8c876e","9b9276","b9b298"])
+    if public_edge(xx,zz)[0] > r*1.3:
+        road.face([(xx-r,.029,zz),(xx,.030,zz+r*.53),(xx+r*1.2,.029,zz+r*.1)],color)
+# Sample the finished ground under each leaf; gutters move with street bends.
+leaf_ground_verts = grass.vertices + road.vertices
+leaf_ground_faces = grass.faces + [tuple(idx+len(grass.vertices) for idx in face) for face in road.faces]
+leaf_ground = BVHTree.FromPolygons(leaf_ground_verts, leaf_ground_faces)
+road_tops = [street_mesh["heights"][min(street_mesh["surfaces"][i] for i in parents)]
+             for parents in street_mesh["sources"] if parents]
 # Fallen leaves drift into gutters and yard corners; mostly oak, maple, occasional birch.
 for i in range(7900):
     xx=rng.uniform(-42,46); zz=rng.uniform(-48,21)
@@ -471,52 +564,64 @@ for i in range(7900):
     if min(abs(zz-9),abs(zz+32),abs(xx-18))<2.6 and rng.random()<.93:continue
     if zz>13.7 or zz<-37 or xx>23:
         if rng.random()<.75:continue
-    inside_sidewalk=min(abs(abs(zz-9)-3.8),abs(abs(zz+32)-3.8))<.74 or abs(abs(xx-18)-3.7)<.72
-    y=.106 if inside_sidewalk or abs(xx-18)<3 else .036
+    _,_,tri,_ = public_ground.ray_cast((xx,1,zz),(0,-1,0),2)
+    if tri is None:
+        hit = leaf_ground.ray_cast((xx,-zz,1),(0,0,-1),2)[0]
+        y = hit.z + .003 if hit is not None else -.047
+    else:
+        y = road_tops[tri] + .003
     r=rng.uniform(.027,.12)
     col=rng.choice(["ac8856","8b7150","b39461","a77c51","a78452","777955"])
     road.face([(xx-r,y,zz),(xx-.2*r,y+.014,zz+r*.54),(xx+r*1.2,y,zz+r*.29),(xx+r*.22,y+.008,zz-r*.4)],col)
 road.finish()
 
 homes=Mesh("Elm and Oak - dwellings")
-house(homes,-10,-2.72,6.85,6.42,"bec1a7","e2d8b9","706c56",1,1,True,True,"x")
-house(homes,5,-2.72,7.08,6.42,"97a69b","e2d8bd","805c4b",1,2,True,True,"z")
-house(homes,5,-23.25,7.00,6.62,"c8ae80","e0d3ae","555d50",-1,1,True,True,"z")
-house(homes,-11,-23.1,6.90,6.94,"abb6ae","dacaad","786c58",-1,2,True,True,"x")
+house(homes,-10,-2.72,6.85,6.42,"bec1a7","e2d8b9","706c56",1,1,True,True,"x", address=(1203,"Elm"))
+house(homes,5,-2.72,7.08,6.42,"97a69b","e2d8bd","805c4b",1,2,True,True,"z", address=(1207,"Elm"))
+house(homes,5,-23.25,7.00,6.62,"c8ae80","e0d3ae","555d50",-1,1,True,True,"z", address=(1115,"Oak"))
+house(homes,-11,-23.1,6.90,6.94,"abb6ae","dacaad","786c58",-1,2,True,True,"x", address=(1119,"Oak"))
 homes.finish()
 surround=Mesh("Across the street and outer neighborhood")
-for i,(x,z,w,d,wall,f,fac) in enumerate([
-    (-26,-2,7.1,6.3,"a4a48b",2,1),(-25,-23.7,7.4,6,"b7a483",1,-1),
-    (-38,-24,7,6.6,"a2aaa0",2,-1),(-39,-2,6.5,7.6,"bbae90",1,1),
-    (-30,18,6.9,6,"b19c7d",2,-1),(-16,18,6.8,6.6,"a8b2a2",1,-1),
-    (-2.1,19,7.3,6.8,"a4a6a2",2,-1),(10.2,19.1,6.9,7.6,"c8b49a",1,-1),
-    (-27,-41,7.5,7,"a4afa2",1,1),(-13,-41,6.8,6.3,"b9a58b",2,1),
-    (1,-40.2,7,6,"b2b69e",1,1),(11,-42.4,6.5,7.6,"a1adaa",2,1),
-    (29,-24.0,7,7,"b5b399",2,-1),(30.8,19.2,6.7,7,"b2a683",2,-1),
-    (44,18,7.3,6.4,"97a59c",1,-1),(43,-24,7.2,6.7,"b4aa91",1,-1)]):
-    house(surround,x,z,w,d,wall,"d0c7a9",["686c5d","766a54","645e50"][i%3],fac,f,True,False,["x","z"][i%2])
+for i,(number,street,x,z,w,d,wall,f,fac) in enumerate([
+    (1199,"Elm",-26,-2,7.1,6.3,"a4a48b",2,1),(1123,"Oak",-25,-23.7,7.4,6,"b7a483",1,-1),
+    (1127,"Oak",-38,-22.1,7,6.6,"a2aaa0",2,-1),(1195,"Elm",-39,-4,6.5,7.6,"bbae90",1,1),
+    (1198,"Elm",-30,20.1,6.9,6,"b19c7d",2,-1),(1202,"Elm",-16,20.35,6.8,6.6,"a8b2a2",1,-1),
+    (1206,"Elm",-2.1,19,7.3,6.8,"a4a6a2",2,-1),(1210,"Elm",9.2,19.95,6.9,7.6,"c8b49a",1,-1),
+    (1124,"Oak",-22.4,-44.15,7.5,7,"a4afa2",1,1),(1120,"Oak",-13,-45,6.8,6.3,"b9a58b",2,1),
+    (1116,"Oak",1,-44,7,6,"b2b69e",1,1),(1114,"Oak",9,-44.5,6.5,7.6,"a1adaa",2,1),
+    (1109,"Oak",29,-21.3,7,7,"b5b399",2,-1),(1214,"Elm",30.8,19.2,6.7,7,"b2a683",2,-1),
+    (1218,"Elm",44,23.5,7.3,6.4,"97a59c",1,-1),(1105,"Oak",43,-20.7,7.2,6.7,"b4aa91",1,-1)]):
+    house(surround,x,z,w,d,wall,"d0c7a9",["686c5d","766a54","645e50"][i%3],fac,f,True,False,["x","z"][i%2],address=(number,street))
+    # The same centers drive the house, porch and physics when a lawn is deepened.
+    obstacle("House"+street+str(number), x,2,z,w+.05,4,d+.06)
+    obstacle("Porch"+street+str(number), x-w*.12,.23,z+fac*(d*.5+.71),2.25,.46,1.40)
 surround.finish()
 
 yards=Mesh("Porch, yard and alley furniture")
 for x,z,s,c in [(-10,3.98,1,"547062"),(2.1,4.4,1,"9a927c"),(2.2,-28.4,-1,"6e786a"),(-13,-28.5,-1,"556457")]:
     mailbox(yards,x,z,c)
 # 1207's low fence has a hinged section; low posts preserve sightline to the meter.
-fence(yards,.8,4.48,7.13,4.48,1.01,"picket","afa791")
+fence(yards,.35,4.48,7.13,4.48,1.01,"picket","afa791")
 fence(yards,8.48,4.48,10.38,4.48,1.01,"picket","afa791")
-fence(yards,.8,4.48,.8,-7.28,1.00,"picket","a09980")
+fence(yards,.35,4.48,.35,-7.28,1.00,"picket","a09980")
 fence(yards,10.38,4.48,10.38,-7.28,1.00,"picket","a59f86")
 # Backyard fences, with a walkable grassy lane from the alley along each side.
-for x1,x2 in [(-16.4,-11.5),(-9.8,-4.3),(.8,4.2),(5.75,10.4),(-16,-8)]:
+for x1,x2 in [(-16.4,-11.5),(-9.8,-4.3),(.8,4.2),(5.75,10.4)]:
     fence(yards,x1,-9.77,x2,-9.77,1.27,"board","897b60")
+# Keep the established tree silhouettes and yards after this block. Two new
+# pickets replaced forty redundant boards, each with a height and paint draw.
+for _ in range(2 * (40 - 2)):
+    rng.random()
 for xx in [-16.5,-4.1,.65,10.55]:
     fence(yards,xx,-9.8,xx,-6.8,1.14,"board","92836b")
 fence(yards,-17.2,-16.35,-8,-16.35,1.27,"wire","889283")
 fence(yards,.3,-16.0,6.6,-16.0,1.22,"board","8a7b60")
 fence(yards,7.95,-16,10.4,-16,1.2,"board","8f8068")
-for x,z,w,d in [(-16.4,-7.6,2.7,2.6),(8.9,-7.9,2.45,2.75),(-14.7,-18.2,2.7,2.4),(9.1,-18.5,2.8,2.6),(-25,-8,3,3),(-24,-18.9,3.4,3)]:
+for x,z,w,d in [(-16.4,-7.6,2.7,2.6),(8.9,-7.9,2.45,2.75),(-14.7,-18.2,2.7,2.4),(9.1,-18.5,2.8,2.6),(-25,-8,3,3),(-27.2,-18.7,3.4,3)]:
     shed(yards,x,z,w,d,rng.choice(["9b9880","a4a48c","938b76"]))
 for x,z in [(-17,5.3),(10.8,4.4),(-15,-27.6),(-8.2,-8.1),(3.9,-28.4)]:
     size=rng.uniform(.5,.8)
+    x,z = verge_point(x,z,size+.08)
     rock(yards,x,.28,z,size,.41,size*.8,"657253")
 for x,z in [(-12,-8.9),(-11.36,-8.7),(6.3,-9.1),(-6.8,-17.35)]:
     rod(yards,(x,.03,z),(x,.84,z),.265,"6e776c",10,.31)
@@ -588,12 +693,17 @@ yards.finish()
 
 wagon=Mesh("FleetWagon",(-17,0,8.30))
 car(wagon,-17,8.30,"bbbca1",True)
-wagon.finish()
-vehicles=Mesh("Parked vehicles")
-car(vehicles,-22,-31.1,"7e8f8b")
-car(vehicles,6.8,14.9,"965f4e")
-car(vehicles,27.0,-29.4,"88867c")
-vehicles.finish()
+wagon.finish().location.z = .0055 - min(v[2] for v in wagon.vertices)
+for name, x, z, color in [
+    ("OakWest", -22, -31.9, "7e8f8b"),
+    ("Elm", 6.8, 10.6, "965f4e"),
+    ("OakEast", 33, -30.4, "88867c"),
+]:
+    vehicle = Mesh("ParkedCar_" + name)
+    car(vehicle, 0, 0, color)
+    obj = vehicle.finish()
+    # Seat the authored wheels on the asphalt surface.
+    obj.location = to_blender((x, .0055 - min(v[2] for v in vehicle.vertices), z))
 biscuit=Mesh("Biscuit",(6.4,.0,3.45))
 dog_model(biscuit,6.4,3.45)
 biscuit.finish()
@@ -604,34 +714,36 @@ box(gate,8.34,.75,4.54,.22,.047,.041,"535a51")
 gate.finish()
 
 service=Mesh("Route equipment and poles")
-for x,y,z,s,kind in [(-7.5,1.45,.71,1,"odo"),(7.8,1.45,.71,1,"dial"),(7.5,1.45,-26.79,-1,"dial")]:
-    meter(service,x,y,z,s,kind)
-for xx in [-46,-26,-5,13.2,35,55]:
-    pole(service,xx,-11.10)
-for aa,bb in zip([-46,-26,-5,13.2,35],[-26,-5,13.2,35,55]):
-    for k in (-.93,.0,.93):
-        wire(service,(aa+k,7.68,-11.10),(bb+k,7.68,-11.10),.52,.020)
+def power_line(xs, z, height, wire_height, sag):
+    poles = {x:verge_point(x,z,.34) for x in xs}
+    for x,pz in poles.values():
+        pole(service,x,pz,height)
+    positions = list(poles.values())
+    for (ax,az),(bx,bz) in zip(positions,positions[1:]):
+        for offset in (-.93,0,.93):
+            wire(service,(ax+offset,wire_height,az),(bx+offset,wire_height,bz),sag,.020)
+    return poles
+
+alley_poles = power_line([-48.4,-26,-5,13.2,35,51.2],-11.1,7.9,7.68,.52)
 for px,hx,hz,hy in [(-5,-10,-5.7,3.15),(13.2,8.1,-5.4,5.10),(-5,-8,-20.1,5.1),(13.2,7.9,-20.1,3.31),(-26,-23,-5.2,5.1)]:
-    wire(service,(px,7.40,-11.10),(hx,hy,hz),.45,.019)
-for xx in [-32,-14,13.0,32,51]:
-    pole(service,xx,5.09,7.7)
-for aa,bb in zip([-32,-14,13,32],[-14,13,32,51]):
-    for k in (-.9,.9):
-        wire(service,(aa+k,7.52,5.09),(bb+k,7.52,5.09),.50,.02)
-for xx in [-14,13]:
+    ax,az = alley_poles[px]
+    wire(service,(ax,7.40,az),(hx,hy,hz),.45,.019)
+elm_poles = power_line([-32,-14,13,32,51],4.25,7.7,7.52,.50)
+for px in [-14,13]:
     # Curved sodium-vapor luminaire over the roadside.
-    rod(service,(xx,6.1,5.10),(xx+.15,6.92,6.44),.051,"838a7e",7)
-    rod(service,(xx+.15,6.92,6.44),(xx+.23,6.99,7.21),.051,"838a7e",7)
-    rock(service,xx+.23,6.91,7.26,.23,.13,.34,"8e9389")
-    rock(service,xx+.23,6.83,7.28,.17,.082,.27,"ddbd80")
+    xx,zz = elm_poles[px]
+    rod(service,(xx,6.1,zz+.01),(xx+.15,6.92,zz+1.35),.051,"838a7e",7)
+    rod(service,(xx+.15,6.92,zz+1.35),(xx+.23,6.99,zz+2.12),.051,"838a7e",7)
+    rock(service,xx+.23,6.91,zz+2.17,.23,.13,.34,"8e9389")
+    rock(service,xx+.23,6.83,zz+2.19,.17,.082,.27,"ddbd80")
 # Meter-post power drop disappears into sumac. The service head is there on both shifts.
 rod(service,(-3,0,-16.61),(-3,3.5,-16.61),.133,"706044",6,.119)
+obstacle("UtilityPole_Register",-3,1.75,-16.61,.266,3.5,.266)
 rod(service,(-2.91,.31,-16.48),(-2.91,3.49,-16.48),.036,"818778",7)
-wire(service,(-5,7.60,-11.10),(-3,3.49,-16.61),.64,.021)
-signpost(service,13.81,4.76);signpost(service,13.80,-27.61)
-# Lettering sits just proud of these painted property-number plaques.
-for x,y,z,s in [(-10.82,2.46,2.09,1),(4.15,2.46,2.09,1),(4.16,2.46,-28.16,-1),(-11.83,2.46,-28.16,-1)]:
-    box(service,x,y,z+.037*s,.81,.30,.085,"e2d6b9")
+ax,az = alley_poles[-5]
+wire(service,(ax,7.60,az),(-3,3.49,-16.61),.64,.021)
+for street,x,z in [("Elm St",12.8,3.65),("Oak St",12.8,-26.65)]:
+    intersection_sign(service,x,z,street,"11th St")
 service.finish()
 secret=Mesh("PoleRegister")
 meter(secret,-3,1.48,-16.42,1,"dial")
@@ -738,31 +850,30 @@ landmarks.finish()
 trees=Mesh("Street trees - maple, larch and spruce")
 for x,z,h,ever,aut in [
     (-17.7,2.43,7.35,0,1),(-3.74,2.65,6.6,0,0),(11.42,2.05,7.7,0,1),
-    (-13.7,-6.4,6.72,1,0),(-4.9,-8.1,6.68,0,1),(1.34,-8,6.85,0,0),
+    (-15.6,-2.9,6.72,1,0),(-4.9,-8.1,6.68,0,1),(-.88,-9.1,6.85,0,0),
     (11.1,-10,6.67,1,0),(-18.7,-8.4,7.4,0,0),(-20,-18,7.5,1,0),
-    (-7.0,-17.8,6.1,0,0),(-.31,-24.45,4.9,0,0),(-.34,-27.6,6.5,0,1),
-    (-17.1,-27.1,8.3,0,1),(11.4,-26.96,6.9,0,0),(-2,-38.24,6.8,1,0),
-    (-18.7,-37.5,9.4,0,1),(-35.0,-37.7,8.2,1,0),(23.45,-29.5,7.6,0,1),
-    (24.0,4.05,8.2,0,0),(-7.4,15.28,7.9,0,1),(2.56,15.50,7.48,0,0),
-    (11.47,14.85,7.77,0,1),(34.72,3.09,8.3,0,1),(-34.8,3.08,7.8,1,0),
-    (-31,-27.41,7.4,0,1),(32.39,-18.11,8.4,1,0),(-40.3,15.1,6.7,0,1)]:
-    tree(trees,x,z,h,ever,aut)
+    (-7.0,-17.8,6.1,0,0),(-.31,-24.45,4.9,0,0),(-.75,-26.9,6.5,0,1),
+    (-17.1,-27.1,8.3,0,1),(11.4,-26.96,6.9,0,0),(-5.15,-39.0,6.8,1,0),
+    (-18.7,-37.5,9.4,0,1),(-35.0,-37.7,8.2,1,0),(23.0,-25.3,7.6,0,1),
+    (24.0,4.05,8.2,0,0),(-9.5,14.4,7.9,0,1),(3.9,14.7,7.48,0,0),
+    (10.8,13.98,7.77,0,1),(34.72,3.09,8.3,0,1),(-34.8,3.08,7.8,1,0),
+    (-31,-27.41,7.4,0,1),(34.7,-17.25,8.4,1,0),(-40.3,15.1,6.7,0,1)]:
+    yard_tree(trees,x,z,h,ever,aut)
 trees.finish()
 back=Mesh("Ravine and distant treeline")
 for i in range(200):
     side=i%4
     if side in (0,1):
-        x=rng.uniform(-65,142); z=rng.uniform(-124,-101) if side==0 else rng.uniform(36,61)
+        x=rng.uniform(-96,153); z=rng.uniform(-150,-123) if side==0 else rng.uniform(63,82)
     else:
-        z=rng.uniform(-102,36);x=rng.uniform(-80,-59) if side==2 else rng.uniform(134,158)
+        z=rng.uniform(-125,63);x=rng.uniform(-116,-102) if side==2 else rng.uniform(152,172)
     tree(back,x,z,rng.uniform(4.5,10.6),True,False)
 for k in range(14):
-    x=-59+k*.43;z=-6-k*1.7
+    x=-103+k*.43;z=-6-k*1.7
     rock(back,x,.50,z,3.3,1.0,3.9,"74785c")
 back.finish()
 
 # Build the additional service districts with the same authored model kit.
-import runpy
 runpy.run_path(str(ROOT / "art/town/build_districts.py"), init_globals=globals())
 
 # Keep the source useful in Blender: all meshes are named and one material carries

@@ -4,7 +4,7 @@ signal step
 
 var eye := Camera3D.new()
 var touch_move := Vector2.ZERO
-var touch_jog := false
+const WALK_SPEED := 2.7
 var walking := false
 var sensitivity := 1.0
 var invert := false
@@ -40,7 +40,6 @@ func place(at: Transform3D) -> void:
 func set_walking(on: bool) -> void:
 	walking = on
 	touch_move = Vector2.ZERO
-	touch_jog = false
 	velocity = Vector3.ZERO
 
 
@@ -60,19 +59,18 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 	direction = direction.limit_length()
-	var speed := 4.5 if Input.is_key_pressed(KEY_SHIFT) or touch_jog else 2.7
-	var wanted := transform.basis * Vector3(direction.x, 0, direction.y) * speed
+	var wanted := transform.basis * Vector3(direction.x, 0, direction.y) * WALK_SPEED
 	velocity.x = move_toward(velocity.x, wanted.x, 22 * delta)
 	velocity.z = move_toward(velocity.z, wanted.z, 22 * delta)
 	velocity.y = -0.5 if is_on_floor() else velocity.y - 16 * delta
 	move_and_slide()
 	var travel_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	if is_on_floor() and travel_speed > 0.05:
-		_step_phase += travel_speed * delta / (1.72 if speed > 3 else 1.38)
+		_step_phase += travel_speed * delta / 1.38
 		if _step_phase >= 1.0:
 			_step_phase = fmod(_step_phase, 1.0)
 			step.emit()
 	else:
 		_step_phase = 0.5
-	var amount := clampf(travel_speed / 2.7, 0.0, 1.0) * 0.021 if bob and is_on_floor() else 0.0
+	var amount := clampf(travel_speed / WALK_SPEED, 0.0, 1.0) * 0.021 if bob and is_on_floor() else 0.0
 	eye.position.y = lerpf(eye.position.y, 1.56 - cos(_step_phase * TAU) * amount, minf(1, delta * 18))

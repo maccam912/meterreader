@@ -11,7 +11,7 @@ var _last_step := -1
 
 
 func _ready() -> void:
-	for cue in ["street", "save", "key", "gate", "dog", "paper", "print"] + PAVEMENT_STEPS + YARD_STEPS:
+	for cue in ["street", "save", "key", "gate", "knock", "dog", "paper", "print"] + PAVEMENT_STEPS + YARD_STEPS:
 		var path := "res://assets/audio/%s.ogg" % cue
 		if ResourceLoader.exists(path):
 			_cues[cue] = load(path)
@@ -41,6 +41,8 @@ func play(cue: String) -> void:
 		return
 	if cue == "step":
 		play_footstep("pavement")
+	elif cue == "knock":
+		_one(cue, 0.0, 1.0)
 	else:
 		_one(cue, -12.0 if cue == "key" else -6.0, 1.0)
 

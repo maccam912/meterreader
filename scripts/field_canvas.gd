@@ -29,7 +29,6 @@ var prompt := ""
 var touch := false
 var actions: Array[Dictionary] = []
 var stick_active := false
-var jogging := false
 var stick_offset := Vector2.ZERO
 var stick_origin := Vector2.ZERO
 var cover: Texture2D
@@ -160,6 +159,7 @@ func _draw() -> void:
 		"watch": _watch()
 		"pause": _pause()
 		"settings": _settings()
+		"field_tests", "test_stops": _field_tests()
 		"report": _report()
 		"end": _end()
 
@@ -241,8 +241,8 @@ func _depot() -> void:
 	if int(state.billing) > 0:
 		dispatch += " Billing returned %d ($%d)." % [state.billing,int(state.billing)*2]
 	_para(566,289,290,dispatch,16,serif,INK,19)
-	_ink(566,376,"Read or estimate all ten, then dock.",14,mono,INK)
-	_ink(566,396,"Left thumb walks · Drag right to look" if touch else "WASD walk · Mouse look · Shift jog",13,mono,CARBON)
+	_ink(566,376,"The tenth entry closes this shift.",14,mono,INK)
+	_ink(566,396,"Left thumb walks · Drag right to look" if touch else "WASD walk · Mouse look",13,mono,CARBON)
 
 func _para(x: float, baseline: float, width_limit: float, words: String, pixels: int, font: Font, color: Color, leading: float) -> float:
 	var line_text := ""
@@ -262,8 +262,6 @@ func _route() -> void:
 	var spot := _stop()
 	var filed := int(state.get("reads", 0)) + int(state.get("estimates", 0))
 	var address := str(spot.get("address", "Route 14"))
-	if state.get("complete", false):
-		address = "Dock at wagon" if state.get("frozen", false) else "Afternoon free"
 	_route_chit(Vector2(688, 18) if touch else Vector2(24, 18), address, filed, int(state.total))
 	if touch:
 		_touch_tools()
@@ -302,7 +300,7 @@ func _touch_tools() -> void:
 	# The four labels share one rail. Each label and its symbol have the same hit area.
 	_block(21, 18, 269, 49, navy)
 	for action in actions:
-		if action.id in ["interact", "jog"]:
+		if action.id == "interact":
 			continue
 		var rect: Rect2 = action.rect
 		if action.id != "book":
@@ -319,10 +317,6 @@ func _touch_tools() -> void:
 	draw_circle(thumb, 15, Color("#263342aa"), true, -1, true)
 	draw_arc(thumb, 14, 0, TAU, 36, Color("#f4e9cfbb"), 1.3, true)
 
-	_block(161, 446, 75, 46, Color("#e2c073ed") if jogging else navy)
-	var jog_ink := Color("#263342") if jogging else ivory
-	_tool_glyph("boot", Vector2(199, 460), jog_ink)
-	_ink(161, 485, "Jog on" if jogging else "Jog", 15, sans, jog_ink, 75, HORIZONTAL_ALIGNMENT_CENTER)
 	if not prompt.is_empty():
 		var caption := prompt.get_slice(" · ", 0)
 		if caption == "Give Biscuit a biscuit": caption = "Offer biscuit"
@@ -355,10 +349,6 @@ func _tool_glyph(id: String, at: Vector2, ink: Color) -> void:
 		"pause":
 			for x in [-6, 3]:
 				draw_rect(Rect2(at + Vector2(x, -7), Vector2(3, 14)), ink)
-		"boot":
-			var outline := PackedVector2Array([at + Vector2(-8,-6), at + Vector2(-1,-6), at + Vector2(0,-1), at + Vector2(8,1), at + Vector2(10,5), at + Vector2(-9,5)])
-			draw_colored_polygon(outline, ink)
-			draw_line(at + Vector2(-9,8), at + Vector2(10,8), ink, 1.4)
 
 
 func _keyboard_tools() -> void:
@@ -487,16 +477,14 @@ func _watch() -> void:
 	draw_polyline(outline,Color("#40474b"),4,true)
 	_block(331,147,298,165,Color("#2a353d"))
 	_line(344,181,616,181,Color("#c4a267"),2)
-	_ink(346,172,"QUARTZ",16,sans,Color("#e1d9c3"))
+	_ink(346,172,"QUARTZ  /  CALENDAR",16,sans,Color("#e1d9c3"))
 	_block(345,192,270,81,Color("#18232b"))
 	_block(349,196,262,73,Color("#b7bf9f"))
-	var stamp := str(state.get("time","8:00 AM"))
-	var digits := stamp.get_slice(" ",0)
+	var digits := "11-%02d" % (17 + int(state.day))
 	var x := 375 + (5 - digits.length()) * 33
 	for digit in digits:
-		if digit == ":":
-			_block(x+2,216,4,5,GLASS_INK)
-			_block(x+2,243,4,5,GLASS_INK)
+		if digit == "-":
+			_block(x+1,229,9,4,GLASS_INK)
 			x += 13
 			continue
 		for i in 7:
@@ -506,8 +494,8 @@ func _watch() -> void:
 			var lit: bool = (int(segments[digit.to_int()]) & (1 << i)) != 0
 			draw_rect(Rect2(at,bar_size),GLASS_INK if lit else Color("#abb496"))
 		x += 39
-	_ink(564,251,stamp.get_slice(" ",1),15,sans,GLASS_INK)
-	_ink(342,299,_date().to_upper(),14,mono,Color("#e1d9c3"),276,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(564,251,_date().left(3).to_upper(),15,sans,GLASS_INK)
+	_ink(342,299,"%d OF %d CALLS FILED" % [state.reads + state.estimates, state.total],14,mono,Color("#e1d9c3"),276,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _pause() -> void:
 	_ticket(132,77,690,369,PAPER)
@@ -517,7 +505,16 @@ func _pause() -> void:
 	_ink(171,259,state.district.name,27,serif,CARBON)
 	_ink(172,290,_date(),16,mono,CARBON)
 	_line(171,369,782,369)
-	_ink(171,410,"Your filed readings and field position are saved.",17,serif,INK)
+	_ink(171,410,"Temporary field test session." if state.test_session else "Your filed readings and field position are saved.",17,serif,INK)
+
+func _field_tests() -> void:
+	_block(107,32,748,477,SHADOW)
+	_paper(Rect2(101,26,748,477),CARD)
+	_ink(139,78,"Field tests" if mode == "field_tests" else "Choose a meter",34,headline)
+	var weekday: String = ["Monday","Tuesday","Wednesday","Thursday","Friday"][int(state.test_day) - 1]
+	var text := "Start a temporary shift. Your regular route stays saved." if mode == "field_tests" else weekday + " · Start at the selected meter."
+	_ink(139,108,text,17,serif,INK)
+	_line(139,120,822,120,INK,2)
 
 func _settings() -> void:
 	_block(113,38,742,471,SHADOW)
@@ -546,17 +543,16 @@ func _report() -> void:
 	_ink(193,85,"%s    /    %s" % [str(state.district.name).to_upper(),_date().to_upper()],15,mono,SOFT)
 	draw_dashed_line(Vector2(193,101),Vector2(758,101),INK,1,5)
 	_ink(194,132,"BOOK COMPLETE",15,MATRIX,RUST)
-	_fit_ink(192,183,568,"DONE  "+str(state.get("finish","—")),45,MATRIX,INK)
-	for i in 3:
-		var top := 206 + i*38
-		if i % 2 == 0: _block(171,top,610,33,Color("#e0e4cf"))
+	_fit_ink(192,183,568,"SHIFT %d FILED" % int(state.day),45,MATRIX,INK)
+	for i in 2:
+		var top := 211 + i*57
+		if i % 2 == 0: _block(171,top,610,45,Color("#e0e4cf"))
 	var returned_reads := int(state.get("billing",0))
 	var adjustment := "−$%d.00" % (2 * returned_reads) if returned_reads else "$0.00"
 	var rows := [["ACTUAL READS",str(state.get("reads",0)).pad_zeros(2),"ESTIMATES",str(state.get("estimates",0)).pad_zeros(2)],
-		["BEST FINISH",str(state.get("best","—")),"FREE TIME",str(state.get("free_time",""))],
 		["BOOK RATE","$56.40","RETURNS",adjustment]]
 	for i in rows.size():
-		var y := 229+i*38
+		var y := 239+i*57
 		var row: Array = rows[i]
 		_ink(194,y,row[0],14,MATRIX)
 		_ink(294,y,row[1],18,MATRIX,INK,129,HORIZONTAL_ALIGNMENT_RIGHT)

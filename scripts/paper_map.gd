@@ -9,6 +9,7 @@ const EDGE := Color("#788c99")
 const SERVICE := Color("#697e8e")
 const INK := Color("#263f58")
 const RUST := Color("#883e37")
+const READER := Color("#165955")
 
 
 static func draw_sheet(sheet) -> void:
@@ -77,9 +78,14 @@ static func draw_sheet(sheet) -> void:
 		sheet.draw_line(anchor, rect.get_center(), RUST, 1.5, true)
 		_wagon(sheet, rect)
 	_road_names(sheet, roads, bounds, occupied)
+	if bounds.has_point(data.reader):
+		# Match the page projection so the point of the arrow shows the reader's heading.
+		var direction: Vector2 = data.facing * DRAWING.size / bounds.size
+		_reader(sheet, _point(data.reader, bounds), direction.normalized())
 	_margin(sheet, district, data.landmarks)
 	sheet._line(71, 413, 884, 413, INK)
-	sheet._ink(226, 457, "Wagon parked in %s." % active.name, 18, sheet.pencil, RUST)
+	var street := {"ashby":"Elm St", "mill":"Mill St", "spur":"Pine St"}
+	sheet._ink(226, 457, "Your utility wagon is on %s." % street[active.id], 18, sheet.pencil, RUST)
 
 
 static func _point(point: Vector2, bounds: Rect2) -> Vector2:
@@ -127,6 +133,12 @@ static func _wagon(sheet, rect: Rect2) -> void:
 	sheet.draw_rect(rect, RUST)
 	sheet._ink(rect.position.x, rect.position.y + 15, "W", 15, sheet.mono, STOCK, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
+static func _reader(sheet, center: Vector2, forward: Vector2) -> void:
+	var right := forward.orthogonal()
+	sheet.draw_circle(center, 8.5, Color("#fff9e5"), true, -1, true)
+	sheet.draw_colored_polygon(PackedVector2Array([center + forward*8, center-forward*5+right*5,
+		center-forward*3, center-forward*5-right*5]), READER)
+
 
 static func _road_names(sheet, roads: Array, bounds: Rect2, occupied: Array[Rect2]) -> void:
 	var printed := {}
@@ -162,6 +174,16 @@ static func _road_names(sheet, roads: Array, bounds: Rect2, occupied: Array[Rect
 				break
 			if printed.has(name):
 				break
+		if not printed.has(name) and points.size() >= 2:
+			# Short blocks on a bend can be too small for type along the road.
+			var mid := floori(float(points.size()-1)/2)
+			var anchor := points[mid].lerp(points[mid+1], .5)
+			var rect := _label_rect(anchor, Vector2(width, 16), occupied)
+			sheet._line(anchor.x, anchor.y, rect.get_center().x, rect.get_center().y, EDGE)
+			sheet.draw_rect(rect, ROAD)
+			sheet._ink(rect.position.x, rect.position.y + 12, name, 12, sheet.mono, INK,
+				rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			printed[name] = true
 
 
 static func _margin(sheet, district: Dictionary, landmarks: Array) -> void:
@@ -175,10 +197,13 @@ static func _margin(sheet, district: Dictionary, landmarks: Array) -> void:
 		sheet._ink(708, y + 15, str(landmarks[index].name), 16, sheet.serif, INK, 156)
 		y += 26
 	_wagon(sheet, Rect2(678, y, 22, 19))
-	sheet._ink(708, y + 15, "Utility wagon", 16, sheet.serif, INK)
-	y += 28
+	sheet._ink(708, y + 15, "Your utility wagon", 16, sheet.serif, INK)
+	y += 24
+	_reader(sheet, Vector2(689, y + 9), Vector2.UP)
+	sheet._ink(708, y + 15, "You are here", 16, sheet.serif, INK)
+	y += 24
 	sheet.draw_dashed_line(Vector2(678, y + 8), Vector2(700, y + 8), SERVICE, 2.0, 4.0, true)
 	sheet._ink(708, y + 14, "Path or alley", 16, sheet.serif, INK)
-	y += 30
+	y += 22
 	sheet._line(680, y, 863, y, EDGE)
 	sheet._para(680, y + 26, 180, str(district.map_note), 17, sheet.pencil, RUST, 22)

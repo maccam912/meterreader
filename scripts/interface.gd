@@ -37,8 +37,9 @@ var widgets: Control
 var prompt := ""
 var fingers := {}
 var walk_origin := Vector2.ZERO
-var jogging := false
 var actions: Array[Dictionary] = []
+var test_taps := 0
+var last_test_tap := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,7 +64,7 @@ func _fit() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if mode in ["title", "depot", "report", "end", "settings", "pause"]:
+	if mode in ["title", "depot", "report", "end", "settings", "pause", "field_tests", "test_stops"]:
 		# The desk extends to the edges of wide phones. Keep the mug and the woodgrain round.
 		var fit := maxf(size.x / WORKTOP.get_width(), size.y / WORKTOP.get_height())
 		var backdrop := WORKTOP.get_size() * fit
@@ -79,6 +80,8 @@ func render(next_mode: String, next_state: Dictionary) -> void:
 	var old_status := _result()
 	state = next_state
 	mode = next_mode
+	if mode != "settings":
+		test_taps = 0
 	if mode == "meter":
 		visible = false
 		_reset_fingers()
@@ -135,12 +138,18 @@ func render(next_mode: String, next_state: Dictionary) -> void:
 			_button(Rect2(494, 175, 263, 52), "Resume walk", "resume", "primary")
 			_button(Rect2(494, 238, 263, 52), "Settings", "settings", "light")
 			_button(Rect2(494, 301, 263, 52), "Title screen", "title", "light")
+			if state.settings.field_tests:
+				_button(Rect2(170, 304, 228, 48), "Field tests", "field_tests", "light")
 		"settings":
 			_settings_widgets()
+		"field_tests", "test_stops":
+			_test_widgets()
 		"report":
 			_button(Rect2(546, 412, 198, 48), "Next morning" if state.day < state.days else "Clock out", "next_day", "primary")
 		"end":
 			_button(Rect2(60, 406, 263, 51), "Return to title", "back", "primary")
+	if state.test_session and mode in ["depot","report","end"]:
+		_button(Rect2(746, 475, 177, 46), "Field tests", "field_tests", "light")
 
 func _result() -> String:
 	var stops: Array = state.get("stops", [])
@@ -176,9 +185,9 @@ func _key_style(cap: Color, edge: Color, depth: int) -> StyleBoxFlat:
 	return style
 
 
-func _button(rect: Rect2, title: String, action: String, skin: String, setting_toggle := false) -> Button:
+func _button(rect: Rect2, title: String, action: String, skin: String, setting_toggle := false, value: Variant = null) -> Button:
 	var button := FieldButton.new()
-	button.name = action.to_pascal_case()
+	button.name = action.to_pascal_case() + (str(value).to_pascal_case() if value != null else "")
 	button.position = rect.position
 	button.size = rect.size
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -236,7 +245,7 @@ func _button(rect: Rect2, title: String, action: String, skin: String, setting_t
 	if setting_toggle:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	else:
-		button.pressed.connect(func() -> void: command.emit(action, null))
+		button.pressed.connect(func() -> void: command.emit(action, value))
 	widgets.add_child(button)
 	return button
 
@@ -252,6 +261,17 @@ func _slider_thumb(cap: Color) -> ImageTexture:
 
 
 func _settings_widgets() -> void:
+	if state.settings.field_tests:
+		_button(Rect2(626, 61, 184, 48), "Field tests", "field_tests", "light")
+	else:
+		var heading := Button.new()
+		heading.name = "FieldSettingsHeading"
+		heading.position = Vector2(143,73)
+		heading.size = Vector2(251,47)
+		heading.self_modulate.a = 0
+		heading.focus_mode = Control.FOCUS_NONE
+		heading.pressed.connect(_tap_settings_heading)
+		widgets.add_child(heading)
 	var opts: Dictionary = state.get("settings", {})
 	var thumb := _slider_thumb(AMBER)
 	var lit_thumb := _slider_thumb(AMBER.lightened(0.25))
@@ -296,6 +316,37 @@ func _settings_widgets() -> void:
 	_button(Rect2(634, 409, 176, 49), "Done", "back", "primary")
 
 
+func _tap_settings_heading() -> void:
+	var now := Time.get_ticks_msec()
+	test_taps = test_taps + 1 if now - last_test_tap <= 1300 else 1
+	last_test_tap = now
+	if test_taps == 5:
+		command.emit("unlock_tests", null)
+
+
+func _test_widgets() -> void:
+	if mode == "test_stops":
+		var index := 0
+		for stop: Dictionary in state.test_stops:
+			var access: String = stop.get("access", "snow" if state.test_day == 4 and stop.kind == "dial" else "")
+			var title := str(stop.address).capitalize() + (" · " + access if not access.is_empty() else "")
+			_button(Rect2(139 + (index % 2) * 347, 138 + floori(index / 2.0) * 56, 336, 48), title, "test_jump", "light", false, stop.id)
+			index += 1
+	else:
+		for i in 5:
+			_button(Rect2(139 + i * 139, 134, 128, 49), ["Mon","Tue","Wed","Thu","Fri"][i], "test_day", "primary" if state.test_day == i + 1 else "light", false, i + 1)
+		_button(Rect2(139,216,336,52), "Morning dispatch", "test_jump", "light", false, "dispatch")
+		_button(Rect2(486,216,336,52), "Choose a meter", "test_stops", "light")
+		_button(Rect2(139,280,336,52), "1117 · service drop", "test_jump", "light", false, "post")
+		_button(Rect2(486,280,336,52), "Biscuit’s gate", "test_jump", "light", false, "gate")
+		_button(Rect2(139,344,336,52), "1117 · hatch", "test_jump", "light", false, "hatch").disabled = state.test_day < 3
+		_button(Rect2(486,344,336,52), "1117 · third lid", "test_jump", "light", false, "third_lid").disabled = state.test_day != 5
+		_button(Rect2(139,427,185,49), "Hide field tests", "hide_tests", "light")
+		if state.test_session:
+			_button(Rect2(346,427,239,49), "End test session", "title", "light")
+	_button(Rect2(645,427,177,49), "Back", "back", "primary")
+
+
 func _setting(key: String, value: Variant) -> void:
 	var opts: Dictionary = state.get("settings", {}).duplicate()
 	opts[key] = value
@@ -310,18 +361,14 @@ func _build_hud() -> void:
 			var id: String = ["book", "map", "watch", "pause"][i]
 			actions.append({"id":id, "rect":Rect2(21 + i * 69, 18, 62, 49)})
 		actions.append({"id":"interact", "rect":Rect2(782, 410, 152, 81)})
-		actions.append({"id":"jog", "rect":Rect2(161, 440, 75, 60)})
 		sheet.actions = actions
 		sheet.queue_redraw()
 
 func _reset_fingers() -> void:
-	if not fingers.is_empty() or jogging:
+	if not fingers.is_empty():
 		command.emit("move", Vector2.ZERO)
-		command.emit("jog", false)
-	jogging = false
 	fingers.clear()
 	if sheet:
-		sheet.jogging = false
 		sheet.stick_active = false
 
 func _input(event: InputEvent) -> void:
@@ -367,12 +414,7 @@ func _touch(index: int, pt: Vector2, pressed: bool) -> void:
 	for item in actions:
 		if item.rect.has_point(pt):
 			fingers[index] = item.id
-			if item.id == "jog":
-				jogging = not jogging
-				sheet.jogging = jogging
-				sheet.queue_redraw()
-				command.emit("jog", jogging)
-			elif item.id != "interact" or not prompt.is_empty():
+			if item.id != "interact" or not prompt.is_empty():
 				command.emit(item.id, null)
 			return
 	if pt.x < 435 and not fingers.values().has("move"):
